@@ -74,11 +74,11 @@ Keep all credentials and security credentials in Render backend environment vari
 
 ### Frontend environment
 
-- `VITE_API_URL`: API base URL including `/api`, e.g. `https://YOUR-API.onrender.com/api`.
+- `VITE_API_URL`: API base URL, e.g. `https://YOUR-API.onrender.com/api`. The frontend normalizes the `/api` suffix automatically if omitted.
 
 ### Admin account setup
 
-Create a normal account first, then promote the intended administrator using the Supabase SQL editor:
+Create a normal account first, then promote the intended administrator using the Supabase SQL editor. The admin control centre is available at the frontend URL followed by `/admin` (for example, `https://YOUR-FRONTEND.onrender.com/admin`). Sign in with the promoted account; the admin dashboard is not publicly accessible. To promote the intended account:
 
 ```sql
 update public.users set role='admin' where email='YOUR_ADMIN_EMAIL';
