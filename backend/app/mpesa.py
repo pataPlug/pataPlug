@@ -9,7 +9,7 @@ from fastapi import APIRouter,Depends,HTTPException,Request
 from pydantic import BaseModel,Field
 from sqlalchemy import String,Numeric,DateTime,Text,Integer
 from sqlalchemy.orm import Mapped,mapped_column
-from .main import Base,session,me,roles,User
+from .main import Base,session,me,roles,User,Order
 router=APIRouter(prefix="/api/payments/mpesa",tags=["M-Pesa"])
 class MpesaPayment(Base):
  __tablename__="mpesa_payments"
@@ -28,6 +28,16 @@ class MpesaPayment(Base):
  result_description:Mapped[str|None]=mapped_column(Text,nullable=True)
  created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
  updated_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc),onupdate=lambda:datetime.now(timezone.utc))
+class C2BPayment(Base):
+ __tablename__="mpesa_c2b_payments"
+ id:Mapped[int]=mapped_column(primary_key=True)
+ transaction_id:Mapped[str]=mapped_column(String(80),unique=True,index=True)
+ amount:Mapped[Decimal]=mapped_column(Numeric(12,2))
+ phone:Mapped[str]=mapped_column(String(20))
+ bill_reference:Mapped[str]=mapped_column(String(100),default="")
+ business_shortcode:Mapped[str]=mapped_column(String(30),default="")
+ raw_payload:Mapped[str]=mapped_column(Text,default="")
+ created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 class StkRequest(BaseModel):
  phone:str=Field(min_length=10,max_length=15)
  amount:Decimal=Field(gt=0,le=250000)
@@ -87,6 +97,9 @@ async def stk_callback(request:Request,d=Depends(session)):
  if str(body.get("ResultCode"))=="0":
   meta={i.get("Name"):i.get("Value") for i in body.get("CallbackMetadata",{}).get("Item",[])}
   p.status="paid";p.mpesa_receipt=str(meta.get("MpesaReceiptNumber","")) or None
+  if p.order_id:
+   order=d.get(Order,p.order_id)
+   if order:order.payment_status="paid"
  else:p.status="failed"
  p.updated_at=datetime.now(timezone.utc);d.commit()
  return {"ResultCode":0,"ResultDesc":"Accepted"}
