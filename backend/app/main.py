@@ -331,3 +331,5 @@ def admin_payments(u:User=Depends(roles("admin")),d:Session=Depends(session)):
  return {"stk":[{"id":p.id,"amount":float(p.amount),"phone":p.phone,"status":p.status,"receipt":p.mpesa_receipt,"created_at":p.created_at.isoformat()} for p in d.query(MpesaPayment).order_by(MpesaPayment.created_at.desc()).limit(300).all()],"c2b":[{"id":p.id,"amount":float(p.amount),"phone":p.phone,"reference":p.bill_reference,"transaction_id":p.transaction_id,"created_at":p.created_at.isoformat()} for p in d.query(C2BPayment).order_by(C2BPayment.created_at.desc()).limit(300).all()],"b2c":[{"id":p.id,"amount":float(p.amount),"phone":p.phone,"status":p.status,"receipt":p.receipt,"created_at":p.created_at.isoformat()} for p in d.query(B2CPayout).order_by(B2CPayout.created_at.desc()).limit(300).all()]}
 from .mpesa import router as mpesa_router
 app.include_router(mpesa_router)
+from .nenva import router as nenva_router
+app.include_router(nenva_router)
