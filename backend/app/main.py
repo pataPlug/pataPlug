@@ -143,7 +143,12 @@ class ReviewIn(BaseModel): listing_id:int; rating:int=Field(ge=1,le=5); comment:
 class AdminUserUpdate(BaseModel): active:Optional[bool]=None; role:Optional[str]=None
 class AdminListingUpdate(BaseModel): active:bool
 @app.on_event("startup")
-def startup(): Base.metadata.create_all(engine)
+def startup():
+ Base.metadata.create_all(engine)
+ # Safely bring older production databases in line with the User model.
+ # IF NOT EXISTS makes this migration safe to run on every startup.
+ with engine.begin() as conn:
+  conn.exec_driver_sql("ALTER TABLE users ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE")
 @app.get("/health")
 def health(): return {"status":"ok","service":"PataPlug API","version":"1.1.0"}
 @app.post("/api/auth/register")
