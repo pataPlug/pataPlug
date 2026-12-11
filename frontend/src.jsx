@@ -2,7 +2,7 @@ import React,{useEffect,useMemo,useState}from'react';
 import{createRoot}from'react-dom/client';
 import{Search,MapPin,ShoppingBag,CalendarDays,User,Plus,LogOut,Store,MessageCircle,Compass,Heart,Bell,Menu,LayoutDashboard,Package,Wallet,Settings,ArrowUpRight,Clock,Star,Filter,Truck,ShieldCheck,ChevronRight,Grid2X2,Briefcase,Home,Car,Utensils,Stethoscope,GraduationCap,Scissors,Wrench,Plane,Building2,Send,CheckCircle2,X,RefreshCw,MapPinned}from'lucide-react';
 import'./style.css';
-const API=(()=>{const raw=(import.meta.env.VITE_API_URL||'https://pataplug-api.onrender.com/api').trim().replace(/\/+$/,'');return raw.endsWith('/api')?raw:raw+'/api'})();
+const API='https://pataplug-api.onrender.com/api';
 const categories=[['All','grid'],['Home services','home'],['Shopping','shopping'],['Food & groceries','food'],['Transport','transport'],['Delivery','delivery'],['Travel','travel'],['Healthcare','health'],['Education','education'],['Beauty','beauty'],['Property','property'],['Professional services','work']];
 const icons={grid:Grid2X2,home:Home,shopping:ShoppingBag,food:Utensils,transport:Car,delivery:Truck,travel:Plane,health:Stethoscope,education:GraduationCap,beauty:Scissors,property:Building2,work:Briefcase};
 const ROUTE_TO_PAGE={'/':'Home','/dashboard':'Home','/home':'Home','/explore':'Explore','/food':'Explore','/orders':'Orders','/bookings':'Bookings','/messages':'Messages','/wallet':'Wallet','/payments':'Wallet','/profile':'Profile','/business':'Business','/business-profile':'Business profile','/my-listings':'My listings','/admin':'Admin'};
