@@ -20,7 +20,8 @@ if not SECRET: raise RuntimeError("JWT_SECRET must be configured")
 hashing=PasswordHash.recommended()
 app=FastAPI(title="PataPlug API",version="1.1.0")
 DEFAULT_CORS_ORIGINS="https://pataplug.onrender.com,http://localhost:5173,http://127.0.0.1:5173"
-CORS_ORIGINS=[v.strip().rstrip("/") for v in os.getenv("CORS_ORIGINS",DEFAULT_CORS_ORIGINS).split(",") if v.strip()]
+CORS_VALUE=os.getenv("CORS_ORIGINS","").strip() or DEFAULT_CORS_ORIGINS
+CORS_ORIGINS=[v.strip().rstrip("/") for v in CORS_VALUE.split(",") if v.strip()]
 app.add_middleware(CORSMiddleware,allow_origins=CORS_ORIGINS,allow_credentials=True,allow_methods=["*"],allow_headers=["*"])
 class Base(DeclarativeBase): pass
 class User(Base):
