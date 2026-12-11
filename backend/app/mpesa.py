@@ -38,6 +38,19 @@ class C2BPayment(Base):
  business_shortcode:Mapped[str]=mapped_column(String(30),default="")
  raw_payload:Mapped[str]=mapped_column(Text,default="")
  created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
+class B2CPayout(Base):
+ __tablename__="mpesa_b2c_payouts"
+ id:Mapped[int]=mapped_column(primary_key=True)
+ user_id:Mapped[int]=mapped_column(Integer,index=True)
+ phone:Mapped[str]=mapped_column(String(20))
+ amount:Mapped[Decimal]=mapped_column(Numeric(12,2))
+ conversation_id:Mapped[str|None]=mapped_column(String(120),nullable=True,index=True)
+ originator_conversation_id:Mapped[str|None]=mapped_column(String(120),nullable=True)
+ status:Mapped[str]=mapped_column(String(24),default="submitted")
+ result_code:Mapped[str|None]=mapped_column(String(30),nullable=True)
+ result_description:Mapped[str|None]=mapped_column(Text,nullable=True)
+ receipt:Mapped[str|None]=mapped_column(String(80),nullable=True)
+ created_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),default=lambda:datetime.now(timezone.utc))
 class StkRequest(BaseModel):
  phone:str=Field(min_length=10,max_length=15)
  amount:Decimal=Field(gt=0,le=250000)
@@ -149,14 +162,27 @@ async def b2c(x:B2CRequest,u:User=Depends(roles("admin"))):
  async with httpx.AsyncClient(timeout=30) as c:r=await c.post(base_url()+"/mpesa/b2c/v3/paymentrequest",json=payload,headers={"Authorization":"Bearer "+token})
  data=r.json()
  if r.status_code>=400 or str(data.get("ResponseCode","1"))!="0":raise HTTPException(502,data.get("errorMessage") or data.get("ResponseDescription") or "Safaricom rejected B2C request")
- return {"status":"submitted","conversation_id":data.get("ConversationID"),"originator_conversation_id":data.get("OriginatorConversationID"),"response_description":data.get("ResponseDescription")}
+ payout=B2CPayout(user_id=u.id,phone=phone_number(x.phone),amount=x.amount,conversation_id=data.get("ConversationID"),originator_conversation_id=data.get("OriginatorConversationID"),status="submitted")
+ d.add(payout);d.commit();d.refresh(payout)
+ return {"payout_id":payout.id,"status":payout.status,"conversation_id":payout.conversation_id,"originator_conversation_id":payout.originator_conversation_id,"response_description":data.get("ResponseDescription")}
 @router.post("/b2c/result")
-async def b2c_result(request:Request):
+async def b2c_result(request:Request,d=Depends(session)):
  data=await request.json()
- print("MPESA_B2C_RESULT",data)
+ result=data.get("Result",{})
+ cid=result.get("ConversationID")
+ payout=d.query(B2CPayout).filter_by(conversation_id=cid).first() if cid else None
+ if payout:
+  code=str(result.get("ResultCode",""))
+  payout.result_code=code;payout.result_description=str(result.get("ResultDesc",""))
+  payout.status="paid" if code=="0" else "failed"
+  params={x.get("Key"):x.get("Value") for x in result.get("ResultParameters",{}).get("ResultParameter",[])}
+  payout.receipt=str(params.get("TransactionReceipt","")) or None
+  d.commit()
  return {"ResultCode":0,"ResultDesc":"Accepted"}
 @router.post("/b2c/timeout")
-async def b2c_timeout(request:Request):
+async def b2c_timeout(request:Request,d=Depends(session)):
  data=await request.json()
- print("MPESA_B2C_TIMEOUT",data)
+ cid=data.get("ConversationID")
+ payout=d.query(B2CPayout).filter_by(conversation_id=cid).first() if cid else None
+ if payout:payout.status="timeout";d.commit()
  return {"ResultCode":0,"ResultDesc":"Accepted"}
