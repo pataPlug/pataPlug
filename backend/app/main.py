@@ -10,6 +10,11 @@ from sqlalchemy import create_engine,String,Integer,Boolean,DateTime,ForeignKey,
 from sqlalchemy.orm import DeclarativeBase,Mapped,mapped_column,sessionmaker,Session
 URL=os.getenv("DATABASE_URL","")
 if not URL: raise RuntimeError("DATABASE_URL must be configured with the Supabase PostgreSQL connection string")
+# Force SQLAlchemy to use the installed psycopg 3 driver, not psycopg2.
+if URL.startswith("postgres://"):
+ URL="postgresql+psycopg://"+URL[len("postgres://"):]
+elif URL.startswith("postgresql://"):
+ URL="postgresql+psycopg://"+URL[len("postgresql://"):]
 engine=create_engine(URL,pool_pre_ping=True,pool_recycle=300)
 DB=sessionmaker(bind=engine,autoflush=False,autocommit=False)
 SECRET=os.getenv("JWT_SECRET","development-secret-change-before-deploying")
