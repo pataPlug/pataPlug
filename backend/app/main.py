@@ -213,6 +213,7 @@ def order(x:OrderIn,u:User=Depends(me),d:Session=Depends(session)):
  if not a or not a.active:raise HTTPException(404,"Listing unavailable")
  if a.owner_id==u.id:raise HTTPException(400,"Cannot order your own listing")
  total=round(float(a.price)*x.quantity,2)
+ if not total.is_integer():raise HTTPException(400,"Order totals must be whole Kenyan shillings for M-Pesa checkout. Ask the provider to set a whole-shilling price.")
  o=Order(customer_id=u.id,provider_id=a.owner_id,listing_id=a.id,quantity=x.quantity,total=total,notes=x.notes);d.add(o);d.commit();d.refresh(o)
  return {"id":o.id,"status":o.status,"payment_status":o.payment_status,"total":float(o.total)}
 @app.get("/api/orders")
