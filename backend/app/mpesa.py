@@ -70,6 +70,11 @@ def stk_password(shortcode,passkey,timestamp):
  return base64.b64encode(f"{shortcode}{passkey}{timestamp}".encode()).decode()
 @router.post("/stk")
 async def stk(x:StkRequest,u:User=Depends(me),d=Depends(session)):
+ if x.order_id:
+  order=d.get(Order,x.order_id)
+  if not order or order.customer_id!=u.id:raise HTTPException(404,"Order not found")
+  if order.payment_status=="paid":raise HTTPException(409,"This order is already paid")
+  if Decimal(str(order.total))!=x.amount:raise HTTPException(400,"Payment amount does not match order total")
  shortcode=cfg("MPESA_SHORTCODE")
  passkey=cfg("MPESA_PASSKEY")
  callback=cfg("MPESA_STK_CALLBACK_URL")
@@ -120,11 +125,17 @@ async def register_c2b(u:User=Depends(roles("admin"))):
 async def c2b_validation(request:Request):
  return {"ResultCode":0,"ResultDesc":"Accepted"}
 @router.post("/c2b/confirmation")
-async def c2b_confirmation(request:Request):
- # C2B deposits are accepted by Safaricom and logged in the deployment's callback stream.
- # Do not mark an order paid from an unverified client request.
+async def c2b_confirmation(request:Request,d=Depends(session)):
  data=await request.json()
- print("MPESA_C2B_CONFIRMATION",{"TransID":data.get("TransID"),"TransAmount":data.get("TransAmount"),"BillRefNumber":data.get("BillRefNumber"),"MSISDN":data.get("MSISDN")})
+ tx=str(data.get("TransID","")).strip()
+ if tx and not d.query(C2BPayment).filter_by(transaction_id=tx).first():
+  amount=Decimal(str(data.get("TransAmount","0")))
+  ref=str(data.get("BillRefNumber","")).strip()
+  d.add(C2BPayment(transaction_id=tx,amount=amount,phone=str(data.get("MSISDN","")),bill_reference=ref,business_shortcode=str(data.get("BusinessShortCode","")),raw_payload=str(data)))
+  if ref.startswith("PP-") and ref[3:].isdigit():
+   order=d.get(Order,int(ref[3:]))
+   if order and Decimal(str(order.total))==amount and order.payment_status!="paid":order.payment_status="paid"
+  d.commit()
  return {"ResultCode":0,"ResultDesc":"Accepted"}
 @router.post("/b2c")
 async def b2c(x:B2CRequest,u:User=Depends(roles("admin"))):
