@@ -83,11 +83,13 @@ def stk_password(shortcode,passkey,timestamp):
  return base64.b64encode(f"{shortcode}{passkey}{timestamp}".encode()).decode()
 @router.post("/stk")
 async def stk(x:StkRequest,u:User=Depends(me),d=Depends(session)):
+ if x.amount != x.amount.to_integral_value():raise HTTPException(400,"M-Pesa payments must be whole Kenyan shillings")
  if x.order_id:
   order=d.get(Order,x.order_id)
   if not order or order.customer_id!=u.id:raise HTTPException(404,"Order not found")
   if order.payment_status=="paid":raise HTTPException(409,"This order is already paid")
   if Decimal(str(order.total))!=x.amount:raise HTTPException(400,"Payment amount does not match order total")
+  if order.status=="cancelled":raise HTTPException(409,"This order has been cancelled")
  shortcode=cfg("MPESA_SHORTCODE")
  passkey=cfg("MPESA_PASSKEY")
  callback=cfg("MPESA_STK_CALLBACK_URL")
@@ -114,10 +116,15 @@ async def stk_callback(request:Request,d=Depends(session)):
  p.result_description=body.get("ResultDesc","")
  if str(body.get("ResultCode"))=="0":
   meta={i.get("Name"):i.get("Value") for i in body.get("CallbackMetadata",{}).get("Item",[])}
-  p.status="paid";p.mpesa_receipt=str(meta.get("MpesaReceiptNumber","")) or None
-  if p.order_id:
-   order=d.get(Order,p.order_id)
-   if order:order.payment_status="paid"
+  paid_amount=meta.get("Amount")
+  receipt=str(meta.get("MpesaReceiptNumber","")).strip()
+  if paid_amount is None or Decimal(str(paid_amount))!=Decimal(str(p.amount)) or not receipt:
+   p.status="failed";p.result_description="Safaricom callback amount or receipt did not match the requested payment"
+  else:
+   p.status="paid";p.mpesa_receipt=receipt
+   if p.order_id:
+    order=d.get(Order,p.order_id)
+    if order and Decimal(str(order.total))==Decimal(str(p.amount)) and order.status!="cancelled":order.payment_status="paid"
  else:p.status="failed"
  p.updated_at=datetime.now(timezone.utc);d.commit()
  return {"ResultCode":0,"ResultDesc":"Accepted"}
