@@ -186,3 +186,7 @@ def messages(u:User=Depends(me),d:Session=Depends(session)):
 @app.get("/api/admin/overview")
 def admin(u:User=Depends(roles("admin")),d:Session=Depends(session)):
  return {"users":d.query(User).count(),"providers":d.query(User).filter_by(role="provider").count(),"listings":d.query(Listing).count(),"orders":d.query(Order).count(),"bookings":d.query(Booking).count()}
+
+# Register Daraja routes and models before SQLAlchemy creates the schema.
+from .mpesa import router as mpesa_router
+app.include_router(mpesa_router)
