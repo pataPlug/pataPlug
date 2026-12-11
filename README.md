@@ -1,30 +1,65 @@
-# PataPlug — Kenya-first services and commerce platform
+# PataPlug
 
-PataPlug is a responsive marketplace for discovering local providers, products and services. The repository contains a React/Vite frontend and a FastAPI + SQLAlchemy backend backed by Supabase PostgreSQL.
+PataPlug is a Kenya-first marketplace for discovering local professionals, services and products. It includes customer journeys, provider workspace, admin controls, messaging, reviews, location discovery and Safaricom Daraja payment workflows. The responsive web app supports phone and desktop layouts.
 
-## Current application journeys
+## Product features
 
-- Customer/provider registration and sign-in.
-- Marketplace discovery, categories, provider listings and search.
-- Provider listing creation.
-- Customer orders and service booking requests.
-- Order and booking history.
-- Basic messaging endpoints.
-- M-Pesa Daraja STK Push (C2B), C2B PayBill confirmation capture and B2C payout initiation/result handling.
-- Responsive desktop and mobile web layouts.
+### Customers
+- Register and sign in with email and password.
+- Search services and products by keyword and category.
+- Find providers around a current location when providers have saved map coordinates.
+- View provider listings and ratings.
+- Send and receive messages with providers.
+- Request service bookings and place product orders.
+- Pay an order through M-Pesa STK Push and see server-confirmed payment status.
+- Review a listing after a completed order or booking.
 
-## Database and deployment
+### Providers
+- Create and manage service or product listings.
+- Maintain a public business profile with contact details, address, website and coordinates.
+- Use browser geolocation to save a map pin.
+- Receive customer messages, orders and bookings.
+- Update order and booking status.
 
-Run `supabase/migrations/0001_initial.sql` in the Supabase SQL editor. The API also creates SQLAlchemy tables at startup. Configure Render with the existing `render.yaml` Blueprint.
+### Administrators
+- Platform overview and activity counts.
+- Enable/disable accounts and change account roles.
+- Hide/restore listings.
+- Review order records and STK/C2B/B2C payment records.
+- Register C2B callback URLs with Safaricom.
+- Submit B2C payout requests and view callback results.
 
-Backend environment:
-- `DATABASE_URL`: Supabase PostgreSQL connection string. Use `postgresql+psycopg://` and `sslmode=require`.
+### Maps
+- Open a listing location in Google Maps.
+- Explore nearby listings using provider latitude/longitude and the browser's location permission.
+- Embedded OpenStreetMap view is used for the nearby map panel. Providers must save correct coordinates for accurate nearby results. Location is optional and is not collected until the user explicitly selects the location action.
+
+## Stack and deployment
+
+- Frontend: React + Vite.
+- API: FastAPI + SQLAlchemy.
+- Database: Supabase PostgreSQL.
+- Payments: Safaricom Daraja STK Push, C2B callbacks and B2C payouts.
+- Hosting: Render using `render.yaml`.
+
+### Database setup
+
+Run the migrations in order in the Supabase SQL editor:
+
+1. `supabase/migrations/0001_initial.sql`
+2. `supabase/migrations/0002_full_mvp.sql`
+
+The second migration adds user/listing map fields, provider profiles, message read receipts and verified review records. The API creates its Daraja payment tables on startup. Do not skip migrations on an existing database.
+
+### Backend environment variables
+
+- `DATABASE_URL`: Supabase PostgreSQL connection string. Use the Session Pooler or another connection string reachable from Render; SQLAlchemy is configured to use psycopg 3.
 - `JWT_SECRET`: long random secret.
-- `CORS_ORIGINS`: comma-separated frontend origins.
+- `CORS_ORIGINS`: comma-separated allowed frontend origins, e.g. `https://YOUR-FRONTEND.onrender.com`.
 - `MPESA_ENV`: `sandbox` or `production`.
 - `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`.
 - `MPESA_SHORTCODE`, `MPESA_PASSKEY`.
-- `MPESA_TRANSACTION_TYPE`: normally `CustomerPayBillOnline` for a PayBill STK Push.
+- `MPESA_TRANSACTION_TYPE`: normally `CustomerPayBillOnline` for PayBill STK Push.
 - `MPESA_STK_CALLBACK_URL`: public HTTPS URL ending in `/api/payments/mpesa/callback`.
 - `MPESA_C2B_VALIDATION_URL`: public HTTPS URL ending in `/api/payments/mpesa/c2b/validation`.
 - `MPESA_C2B_CONFIRMATION_URL`: public HTTPS URL ending in `/api/payments/mpesa/c2b/confirmation`.
@@ -35,22 +70,32 @@ Backend environment:
 - `MPESA_B2C_TIMEOUT_URL`: public HTTPS URL ending in `/api/payments/mpesa/b2c/timeout`.
 - `MPESA_B2C_COMMAND_ID`: normally `BusinessPayment`.
 
-Frontend environment:
-- `VITE_API_URL`: API base URL including `/api`, for example `https://YOUR-API.onrender.com/api`.
+Keep all credentials and security credentials in Render backend environment variables only. Never expose them as `VITE_*` variables or commit them to Git.
 
-Never put Daraja credentials, the security credential, database passwords or JWT secrets in frontend variables or source control. Use production credentials only after Daraja production access and callback URLs are configured.
+### Frontend environment
 
-## Daraja endpoints
+- `VITE_API_URL`: API base URL including `/api`, e.g. `https://YOUR-API.onrender.com/api`.
 
-- `POST /api/payments/mpesa/stk` — authenticated customer STK request.
-- `POST /api/payments/mpesa/callback` — Safaricom STK result callback.
-- `GET /api/payments/mpesa/status/{payment_id}` — payment status for its owner/admin.
-- `POST /api/payments/mpesa/c2b/register` — admin-only C2B URL registration with Safaricom.
-- `POST /api/payments/mpesa/c2b/validation` and `/confirmation` — Safaricom C2B callbacks.
-- `POST /api/payments/mpesa/b2c` — admin-only B2C payout request.
-- `POST /api/payments/mpesa/b2c/result` and `/timeout` — Safaricom B2C callbacks.
+### Admin account setup
 
-C2B order reconciliation uses the PayBill account reference `PP-{order_id}` and checks the confirmed amount against the order total. STK payments are reconciled from Safaricom's callback, not from the browser. B2C is restricted to admin accounts.
+Create a normal account first, then promote the intended administrator using the Supabase SQL editor:
+
+```sql
+update public.users set role='admin' where email='YOUR_ADMIN_EMAIL';
+```
+
+Do not expose admin registration publicly.
+
+## API outline
+
+- `/api/auth/register`, `/api/auth/login`, `/api/auth/me`
+- `/api/listings`, `/api/listings/mine`, `/api/listings/{id}/reviews`
+- `/api/providers/{id}`, `/api/provider/profile`
+- `/api/orders`, `/api/bookings`
+- `/api/messages`, `/api/messages/{peer_id}`
+- `/api/reviews`
+- `/api/admin/overview`, `/api/admin/users`, `/api/admin/listings`, `/api/admin/orders`, `/api/admin/payments`
+- `/api/payments/mpesa/stk`, `/callback`, `/status/{id}`, `/c2b/register`, `/c2b/validation`, `/c2b/confirmation`, `/b2c`, `/b2c/result`, `/b2c/timeout`
 
 ## Local development
 
@@ -68,15 +113,10 @@ npm install
 npm run dev
 ``
 
-Set `DATABASE_URL`, `JWT_SECRET` and `VITE_API_URL` in the local environment before running.
+Set environment variables before running either service.
 
-## Admin setup
+## Payment and launch safety
 
-After creating a trusted account, promote it directly in the Supabase SQL editor:
-```sql
-update users set role='admin' where email='your-admin-email@example.com';
-``
+Payment requests are not treated as paid until the relevant Safaricom callback confirms them. B2C submissions remain pending until Safaricom sends a result or timeout callback. C2B confirmations are recorded idempotently by transaction receipt. Before accepting live customer funds, run end-to-end sandbox and then low-value production tests for STK, C2B and B2C; verify the shortcode, command IDs, callback URLs, Daraja permissions, account references, reconciliation and refunds/chargeback procedures with Safaricom. A successful API response to a payout request is not proof the recipient received funds.
 
-## Production-readiness notes
-
-The application code provides the essential marketplace and payment flows, but a successful deployment and real-money payment readiness must be verified against the actual Render service, database schema, Daraja app credentials, shortcode permissions, callback registration and Safaricom test transactions. Also configure email verification, password reset, rate limits, operational monitoring, backups, privacy/terms and support procedures before public commercial launch.
+The repository includes the core MVP workflows, but production readiness also depends on applying the database migrations, configuring the correct Render environment values, testing the live deployment and payment callbacks, setting up monitoring/backups, and completing legal/privacy/support processes.
