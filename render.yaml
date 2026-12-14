@@ -22,6 +22,18 @@ services:
         value: openai/gpt-oss-20b
       - key: APP_PUBLIC_URL
         value: https://pataplug.onrender.com
+      - key: MPESA_ENV
+        value: production
+      - key: MPESA_CONSUMER_KEY
+        sync: false
+      - key: MPESA_CONSUMER_SECRET
+        sync: false
+      - key: MPESA_SHORTCODE
+        sync: false
+      - key: MPESA_PASSKEY
+        sync: false
+      - key: MPESA_CALLBACK_URL
+        sync: false
   - type: web
     name: pataplug-web
     runtime: static

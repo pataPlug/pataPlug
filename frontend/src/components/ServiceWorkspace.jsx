@@ -13,6 +13,7 @@ export default function ServiceWorkspace({ service }) {
   const [error, setError] = useState("");
   const [values, setValues] = useState({});
   const [notice, setNotice] = useState("");
+  const [tracking, setTracking] = useState(null);
   const config = workflows[service.id] || { heading: "Create a request", fields: [] };
   const endpoint = service.id === "psend" ? "/psend/shipments"
     : service.id === "pdrive" ? "/pdrive/rides"
@@ -28,6 +29,7 @@ export default function ServiceWorkspace({ service }) {
   useEffect(() => { load(); }, [service.id]);
 
   function setField(key, value) { setValues(old => ({ ...old, [key]: value })); }
+  async function showTracking(id) { try { const kind=service.id==="psend"?"deliveries":"rides"; setTracking(await request(service.id==="psend"?"/psend/shipments/"+id+"/tracking":"/pdrive/rides/"+id+"/tracking")); } catch(e) { setError(e.message); } }
 
   async function create(e) {
     e.preventDefault(); setSaving(true); setError(""); setNotice("");
@@ -74,6 +76,6 @@ export default function ServiceWorkspace({ service }) {
     {notice && <p className="success-text">{notice}</p>}{error && <p className="error-text">{error}</p>}
     <div className="section-heading activity-heading"><div><h2>Your activity</h2><p>Requests and their current status.</p></div></div>
     {loading ? <p className="muted">Loading…</p> : items.length === 0 ? <div className="empty-state"><ClipboardList size={28}/><b>No activity yet</b><span>Your submitted requests will appear here.</span></div>
-    : <div className="activity-list">{items.map(x => <article key={x.id} className="activity-row"><div><b>{x.tracking_code ? "Shipment " + x.tracking_code : x.title || (x.pickup + " → " + x.destination)}</b><p>{x.description || x.delivery_address || (x.pickup && x.destination ? x.pickup + " to " + x.destination : "")}</p><small>{x.created_at ? new Date(x.created_at).toLocaleString() : ""}</small>{x.tracking_code && <small className="tracking-label"><MapPin size={12}/> Tracking: {x.tracking_code}</small>}</div><div className="activity-status"><span className={"status status-" + (x.status || "pending")}>{(x.status || "pending").replaceAll("_"," ")}</span></div></article>)}</div>}
+    : <div className="activity-list">{items.map(x => <article key={x.id} className="activity-row"><div><b>{x.tracking_code ? "Shipment " + x.tracking_code : x.title || (x.pickup + " → " + x.destination)}</b><p>{x.description || x.delivery_address || (x.pickup && x.destination ? x.pickup + " to " + x.destination : "")}</p><small>{x.created_at ? new Date(x.created_at).toLocaleString() : ""}</small>{x.tracking_code && <small className="tracking-label"><MapPin size={12}/> Tracking: {x.tracking_code}</small>}{(service.id==="psend"||service.id==="pdrive")&&<button type="button" className="text-button" onClick={()=>showTracking(x.id)}>View live status</button>}</div><div className="activity-status"><span className={"status status-" + (x.status || "pending")}>{(x.status || "pending").replaceAll("_"," ")}</span></div></article>)}</div>}
   </section>;
 }
