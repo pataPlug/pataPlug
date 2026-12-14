@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Search, MapPin, Menu, X, ArrowUpRight, SlidersHorizontal, ChevronDown, Compass, BriefcaseBusiness, Layers3, List, LocateFixed, ShieldCheck, CarFront, Utensils, Package, ShoppingBag, Wrench, BedDouble, CalendarDays, GraduationCap, Stethoscope, House, Dumbbell, PawPrint, Scale, Printer, Recycle, Ticket, Plane, Zap, Truck, Building2, Landmark, ArrowLeft, Phone, Star, UserRound, History } from "lucide-react";
 import { services, type Service } from "./services";
 import AuthPage from "./Auth";
+import ProviderSetup from "./ProviderSetup";
 
 const icons = [CarFront,Utensils,Package,ShoppingBag,ArrowUpRight,Wrench,BedDouble,CalendarDays,ArrowUpRight,Ticket,House,BriefcaseBusiness,GraduationCap,Plane,Stethoscope,ArrowUpRight,ShieldCheck,ArrowUpRight,Landmark,Building2,Truck,House,Zap,ShieldCheck,CarFront,CarFront,GraduationCap,ShieldCheck,Star,Dumbbell,House,ArrowUpRight,ArrowUpRight,PawPrint,Scale,BriefcaseBusiness,Printer,Truck,BriefcaseBusiness,ArrowUpRight,ArrowUpRight,ShoppingBag,House,Star,Landmark,Recycle,Search,Ticket,ArrowUpRight,Dumbbell,Compass];
 const categories = ["All services",...Array.from(new Set(services.map(s=>s.category)))];
@@ -98,6 +99,7 @@ function App(){
  useEffect(()=>{const onPop=()=>setSelected(getServiceFromPath());window.addEventListener("popstate",onPop);return()=>window.removeEventListener("popstate",onPop);},[]);
  useEffect(()=>{if(!selected)return;const base=(import.meta as any).env.VITE_API_BASE_URL||"";if(!base){setApiBusinesses([]);return;}let active=true;setLoadingBusinesses(true);fetch(`${base.replace(/\/$/,"")}/api/businesses?category=${encodeURIComponent(selected.code)}&limit=50`).then(r=>{if(!r.ok)throw new Error("Directory unavailable");return r.json();}).then(d=>{if(active)setApiBusinesses(d.items||[]);}).catch(()=>{if(active)setApiBusinesses([]);}).finally(()=>{if(active)setLoadingBusinesses(false);});return()=>{active=false;};},[selected]);
  const chooseLocation=()=>{if(!navigator.geolocation){setLocationOpen(true);return;}navigator.geolocation.getCurrentPosition(p=>{setPickupCoords({lat:p.coords.latitude,lon:p.coords.longitude});setOrigin("Current location");setLocation(`Near you · ${p.coords.latitude.toFixed(3)}, ${p.coords.longitude.toFixed(3)}`);},()=>setLocationOpen(true),{enableHighAccuracy:true,timeout:8000});};
+ if (window.location.pathname === "/provider/setup") return <ProviderSetup />;
  if (["/login", "/register", "/admin/login", "/admin"].includes(window.location.pathname)) return <AuthPage />;
  if (selected) {
   const menuItems=selected.code==="PDrive"?["Book a ride","Ride options","Trip history","Safety"]:actionSets[selected.code]||["Discover","Search","My activity","Help"];
@@ -106,7 +108,7 @@ function App(){
    <header className="service-appbar">
     <button className="service-back" onClick={navigateHome} aria-label="Back to PataPlug"><ArrowLeft size={19}/></button>
     <div className="service-app-brand"><span className="service-app-symbol"><IconFor index={services.indexOf(selected)}/></span><span><strong>{selected.name}</strong><small>{selected.code} · PataPlug</small></span></div>
-    <div className="service-appbar-right"><span className="service-location-pill"><MapPin size={14}/>{location}</span><button className="service-profile" aria-label="Account"><UserRound size={18}/></button></div>
+    <div className="service-appbar-right"><span className="service-location-pill"><MapPin size={14}/>{location}</span><button className="service-profile" aria-label="Provider workspace" title="Offer services" onClick={()=>window.location.assign("/provider/setup")}><UserRound size={18}/></button></div>
    </header>
    <div className="service-app-body">
     <aside className="service-side-menu"><span className="service-menu-label">{selected.code} WORKSPACE</span>{menuItems.map((item,i)=><button key={item} className={(activeAction===item||(!activeAction&&i===0))?"active":""} onClick={()=>{setActiveAction(item);if(isDrive&&i===0)document.getElementById("full-booking")?.scrollIntoView({behavior:"smooth"});else document.getElementById("full-service-content")?.scrollIntoView({behavior:"smooth"});}}><span>{i===0?<Compass size={17}/>:i===1?<CarFront size={17}/>:i===2?<History size={17}/>:<ShieldCheck size={17}/>}</span>{item}</button>)}<div className="service-side-bottom"><ShieldCheck size={15}/> Secure PataPlug services</div></aside>
