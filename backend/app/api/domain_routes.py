@@ -201,7 +201,7 @@ async def mpesa_callback(payload: dict,db:Session=Depends(get_db)):
     callback=payload.get("Body",{}).get("stkCallback",{})
     checkout=callback.get("CheckoutRequestID")
     if not checkout: return {"ResultCode":0,"ResultDesc":"Callback received"}
-    payment=db.execute(text("select id,status from public.payment_intents where checkout_request_id=:checkout"),{"checkout":checkout}).mappings().first()
+    payment=db.execute(text("select id,status,amount_kes,phone_number,order_id from public.payment_intents where checkout_request_id=:checkout"),{"checkout":checkout}).mappings().first()
     if not payment: return {"ResultCode":0,"ResultDesc":"Unknown checkout"}
     if payment["status"] in ("succeeded","failed"): return {"ResultCode":0,"ResultDesc":"Already processed"}
     if str(callback.get("ResultCode",""))!="0":
@@ -213,6 +213,13 @@ async def mpesa_callback(payload: dict,db:Session=Depends(get_db)):
     if str(verified.get("ResultCode",""))!="0": return {"ResultCode":0,"ResultDesc":"Payment is not yet verified"}
     metadata={x.get("Name"):x.get("Value") for x in callback.get("CallbackMetadata",{}).get("Item",[]) if isinstance(x,dict)}
     receipt=str(metadata.get("MpesaReceiptNumber",""))
+    try:
+        callback_amount=float(metadata.get("Amount",0))
+        callback_phone=str(metadata.get("PhoneNumber",""))
+    except (TypeError,ValueError):
+        return {"ResultCode":0,"ResultDesc":"Callback metadata could not be validated"}
+    if abs(callback_amount-float(payment["amount_kes"]))>0.01 or callback_phone!=str(payment["phone_number"]):
+        return {"ResultCode":0,"ResultDesc":"Callback amount or phone did not match the payment request"}
     db.execute(text("""update public.payment_intents set status='succeeded',provider_reference=:receipt,result_code='0',result_desc='Payment confirmed by Safaricom STK query',updated_at=now() where id=:id"""),{"receipt":receipt or None,"id":str(payment["id"])})
     db.execute(text("update public.orders set payment_status='paid',paid_at=now() where id=(select order_id from public.payment_intents where id=:id)"),{"id":str(payment["id"])})
     if receipt:
