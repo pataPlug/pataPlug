@@ -170,13 +170,15 @@ def initialize_database(engine: Engine) -> None:
                         SET name = EXCLUDED.name, description = EXCLUDED.description"""),
                 {"code": code, "name": name, "description": description},
             )
-        migration_path = Path(__file__).resolve().parents[2] / "database" / "migrations" / "002_platform_core.sql"
-        if not migration_path.is_file():
-            raise RuntimeError(f"Required platform migration is missing: {migration_path}")
-        migration_sql = migration_path.read_text(encoding="utf-8")
-        for statement in migration_sql.split(";"):
-            if statement.strip():
-                connection.execute(text(statement))
+        migrations_dir = Path(__file__).resolve().parents[2] / "database" / "migrations"
+        for migration_name in ("002_platform_core.sql", "003_account_auth.sql"):
+            migration_path = migrations_dir / migration_name
+            if not migration_path.is_file():
+                raise RuntimeError(f"Required platform migration is missing: {migration_path}")
+            migration_sql = migration_path.read_text(encoding="utf-8")
+            for statement in migration_sql.split(";"):
+                if statement.strip():
+                    connection.execute(text(statement))
 
 @app.on_event("startup")
 def startup() -> None:
