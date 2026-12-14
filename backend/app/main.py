@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import os
-from contextlib import closing
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
@@ -69,7 +68,6 @@ MODULES = [
     ("PPrint", "Printing & document services", "Printing, photocopying, scanning and typing."),
     ("PLogistics", "Logistics & warehousing", "Warehousing, fulfilment, bulk transport and distribution."),
     ("PBusiness", "Business support", "Administration and business support."),
-    ("PAgro", "Agriculture", "Farmers, produce, agricultural equipment and advice."),
     ("PMachinery", "Machinery & equipment hire", "Construction, farming, tool and generator rentals."),
     ("PWholesale", "Wholesale & suppliers", "Bulk suppliers, distributors and business supplies."),
     ("PBuild", "Construction", "Building materials, contractors, architects and engineers."),
