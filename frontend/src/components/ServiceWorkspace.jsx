@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { request } from "../lib/http.js";
 import { workflows } from "../config/serviceWorkflows.js";
 import { ClipboardList, RefreshCw, PackageCheck, MapPin } from "lucide-react";
+import NenvaChat from "./NenvaChat.jsx";
 
 export default function ServiceWorkspace({ service }) {
-  const config = workflows[service.id] || { heading: "Create a request", fields: [] };
+  if (service.id === "nenva") return <NenvaChat />;\n  const config = workflows[service.id] || { heading: "Create a request", fields: [] };
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
