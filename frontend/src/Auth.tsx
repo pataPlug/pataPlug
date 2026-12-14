@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, ShieldCheck, Users, BriefcaseBusiness, ClipboardList, LogOut, LockKeyhole } from "lucide-react";
 import "./auth.css";
 
-const API = ((import.meta as any).env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+const API = (((import.meta as any).env.VITE_API_BASE_URL as string) || "https://pataplug-api.onrender.com").replace(/\/$/, "");
 type Mode = "login" | "register" | "admin-login" | "admin";
 export default function AuthPage() {
   const path = window.location.pathname;
@@ -17,7 +17,7 @@ export default function AuthPage() {
     const endpoint=mode==="register"?"/api/auth/register":mode==="admin-login"?"/api/admin/login":"/api/auth/login";
     const payload=mode==="register"?{name,email,phone,password}:{email,password};
     const response=await fetch(API+endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
-    const data=await response.json();if(!response.ok)throw new Error(data.detail||"Unable to continue.");
+    const raw=await response.text();let data:any={};try{data=raw?JSON.parse(raw):{};}catch{throw new Error("The PataPlug API returned an invalid response. Please check that the API service is running and try again.");}if(!response.ok)throw new Error(data.detail||("Request failed ("+response.status+"). Please try again."));if(!data.token)throw new Error("The server did not return a sign-in session. Please try again.");
     sessionStorage.setItem(mode==="admin-login"?"pataplug_admin_token":"pataplug_user_token",data.token);
     window.location.assign(mode==="admin-login"?"/admin":"/");
   }catch(err){setError(err instanceof Error?err.message:"Connection failed. Please try again.");}finally{setBusy(false);}}
