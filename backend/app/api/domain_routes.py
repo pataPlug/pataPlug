@@ -172,3 +172,42 @@ def create_payment_intent(payload: PaymentIntentCreate, db: Session=Depends(get_
     except Exception:
         db.rollback()
         raise
+
+
+class NenvaChatInput(BaseModel):
+    message: str = Field(min_length=1, max_length=8000)
+    history: list[dict] = Field(default_factory=list, max_length=20)
+
+@router.post("/nenva/chat")
+async def nenva_chat(payload: NenvaChatInput, user=Depends(get_current_user)):
+    import os
+    import httpx
+    api_key=os.getenv("OPENROUTER_API_KEY","").strip()
+    if not api_key:
+        raise HTTPException(503,"Nenva AI is not configured. Add OPENROUTER_API_KEY to the backend environment.")
+    model=os.getenv("NENVA_MODEL","openai/gpt-oss-20b")
+    messages=[{"role":"system","content":"You are Nenva, the helpful assistant inside PataPlug. Help users discover and use PataPlug services in Kenya. Be clear, practical and honest. Never claim to have booked, paid, sent, dispatched or changed anything unless a connected PataPlug API confirms it. Ask for confirmation before consequential actions."}]
+    for item in payload.history:
+        role=item.get("role")
+        content=item.get("content")
+        if role in ("user","assistant") and isinstance(content,str):
+            messages.append({"role":role,"content":content[:8000]})
+    messages.append({"role":"user","content":payload.message})
+    try:
+        async with httpx.AsyncClient(timeout=45) as client:
+            response=await client.post(
+                "https://openrouter.ai/api/v1/chat/completions",
+                headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json","HTTP-Referer":os.getenv("APP_PUBLIC_URL","https://pataplug.onrender.com"),"X-Title":"PataPlug Nenva"},
+                json={"model":model,"messages":messages,"temperature":0.4}
+            )
+        if response.status_code>=400:
+            raise HTTPException(502,"Nenva's AI provider returned an error. Check model access and billing.")
+        data=response.json()
+        answer=data.get("choices",[{}])[0].get("message",{}).get("content")
+        if not isinstance(answer,str) or not answer.strip():
+            raise HTTPException(502,"Nenva did not receive a usable response.")
+        return {"reply":answer,"model":model}
+    except httpx.TimeoutException as exc:
+        raise HTTPException(504,"Nenva took too long to respond. Please try again.") from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(502,"Nenva could not reach its AI provider.") from exc
