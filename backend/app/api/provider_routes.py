@@ -134,7 +134,7 @@ def update_order_status(order_id:str,payload:StatusUpdate,db:Session=Depends(get
     if provider["service_key"] not in {"pfood","pmart"}: raise HTTPException(403,"Only food and marketplace vendors can update orders")
     allowed={"accepted","preparing","ready","dispatched","delivered","cancelled"}
     if payload.status not in allowed: raise HTTPException(422,"Invalid order status")
-    row=db.execute(text("""update public.orders set status=:status where id=:id and vendor_id=:vendor
+    row=db.execute(text("""update public.orders set status=:status where id=:id and vendor_id=:vendor and payment_status='paid'
       and status in ('pending','accepted','preparing','ready','dispatched') returning id,status"""),{"status":payload.status,"id":order_id,"vendor":provider["id"]}).mappings().first()
     if not row: raise HTTPException(404,"Vendor order not found or transition not allowed")
     db.execute(text("insert into public.order_events(order_id,actor_id,status,note) values(:id,:uid,:status,:note)"),{"id":order_id,"uid":user["id"],"status":payload.status,"note":payload.note})
@@ -161,7 +161,7 @@ def vendor_orders(db:Session=Depends(get_db),user=Depends(get_current_user)):
     provider=_provider(db,user)
     if provider["service_key"] not in {"pfood","pmart"}: raise HTTPException(403,"Vendor account required")
     rows=db.execute(text("""select id,service_key,status,subtotal_kes,delivery_fee_kes,total_kes,delivery_address,notes,created_at
-      from public.orders where vendor_id=:vendor order by created_at desc limit 100"""),{"vendor":provider["id"]}).mappings().all()
+      from public.orders where vendor_id=:vendor and payment_status='paid' order by created_at desc limit 100"""),{"vendor":provider["id"]}).mappings().all()
     return {"items":[dict(x) for x in rows]}
 
 @router.get("/vendor/orders/{order_id}/items")

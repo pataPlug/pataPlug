@@ -103,6 +103,7 @@ class OrderCreate(BaseModel):
 
 class PaymentIntentCreate(BaseModel):
     amount_kes: float = Field(gt=0, le=1000000)
+    phone_number: str = Field(min_length=10, max_length=16)
     order_id: UUID | None = None
     idempotency_key: str = Field(min_length=12, max_length=120)
 
@@ -155,23 +156,71 @@ def my_orders(db: Session=Depends(get_db), user=Depends(get_current_user)):
     return {"items":[dict(x) for x in rows]}
 
 @router.post("/ppay/payment-intents", status_code=201)
-def create_payment_intent(payload: PaymentIntentCreate, db: Session=Depends(get_db), user=Depends(get_current_user)):
+async def create_payment_intent(payload: PaymentIntentCreate, db: Session=Depends(get_db), user=Depends(get_current_user)):
+    from app.modules.ppay.daraja import phone, start_stk
+    msisdn=phone(payload.phone_number)
+    if not float(payload.amount_kes).is_integer(): raise HTTPException(422,"M-Pesa payments must be whole Kenyan shillings")
     if payload.order_id:
-        order=db.execute(text("select id,total_kes from public.orders where id=:id and customer_id=:uid"),{"id":str(payload.order_id),"uid":user_id(user)}).mappings().first()
+        order=db.execute(text("select id,total_kes,status from public.orders where id=:id and customer_id=:uid"),{"id":str(payload.order_id),"uid":user_id(user)}).mappings().first()
         if not order: raise HTTPException(404,"Order not found")
+        if order["status"]=="cancelled": raise HTTPException(409,"This order has been cancelled")
         if abs(float(order["total_kes"])-payload.amount_kes)>0.01: raise HTTPException(400,"Payment amount does not match the order total")
+    existing=db.execute(text("select id,user_id,amount_kes,order_id,status,checkout_request_id from public.payment_intents where idempotency_key=:key"),{"key":payload.idempotency_key}).mappings().first()
+    if existing:
+        if str(existing["user_id"])!=user_id(user) or abs(float(existing["amount_kes"])-payload.amount_kes)>0.01 or str(existing.get("order_id") or "")!=str(payload.order_id or ""):
+            raise HTTPException(409,"Idempotency key has already been used")
+        return dict(existing)
+    row=db.execute(text("""insert into public.payment_intents(user_id,order_id,amount_kes,idempotency_key,phone_number,status)
+      values(:uid,:order,:amount,:key,:phone,'created') returning id,amount_kes,provider,status,created_at"""),
+      {"uid":user_id(user),"order":str(payload.order_id) if payload.order_id else None,"amount":payload.amount_kes,"key":payload.idempotency_key,"phone":msisdn}).mappings().one()
+    db.commit()
     try:
-        row=db.execute(text("""
-          insert into public.payment_intents(user_id,order_id,amount_kes,idempotency_key)
-          values(:uid,:order,:amount,:key)
-          on conflict(idempotency_key) do update set idempotency_key=excluded.idempotency_key
-          returning id,amount_kes,provider,status,created_at
-        """),{"uid":user_id(user),"order":str(payload.order_id) if payload.order_id else None,"amount":payload.amount_kes,"key":payload.idempotency_key}).mappings().one()
+        response=await start_stk(payload.amount_kes,msisdn,"PP"+str(row["id"]).replace("-","")[:10],"PataPlug order payment")
+        db.execute(text("""update public.payment_intents set status='pending',merchant_request_id=:merchant,checkout_request_id=:checkout,result_desc=:desc,updated_at=now() where id=:id"""),
+          {"merchant":response.get("MerchantRequestID"),"checkout":response.get("CheckoutRequestID"),"desc":response.get("CustomerMessage"),"id":str(row["id"])})
+        if payload.order_id:
+            db.execute(text("update public.orders set payment_status='pending' where id=:id and customer_id=:uid"),{"id":str(payload.order_id),"uid":user_id(user)})
         db.commit()
-        return dict(row)
+        return {"id":str(row["id"]),"amount_kes":float(row["amount_kes"]),"provider":"mpesa","status":"pending","checkout_request_id":response.get("CheckoutRequestID"),"customer_message":response.get("CustomerMessage") or "Check your phone and enter your M-Pesa PIN."}
     except Exception:
         db.rollback()
+        db.execute(text("update public.payment_intents set status='failed',result_desc='STK Push could not be initiated',updated_at=now() where id=:id"),{"id":str(row["id"])})
+        if payload.order_id: db.execute(text("update public.orders set payment_status='failed' where id=:id and customer_id=:uid"),{"id":str(payload.order_id),"uid":user_id(user)})
+        db.commit()
         raise
+
+@router.get("/ppay/payment-intents/{payment_id}")
+def get_payment_intent(payment_id: UUID,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    row=db.execute(text("select id,amount_kes,provider,status,provider_reference,result_desc,created_at,updated_at from public.payment_intents where id=:id and user_id=:uid"),{"id":str(payment_id),"uid":user_id(user)}).mappings().first()
+    if not row: raise HTTPException(404,"Payment not found")
+    return dict(row)
+
+@router.post("/ppay/mpesa/callback")
+async def mpesa_callback(payload: dict,db:Session=Depends(get_db)):
+    from app.modules.ppay.daraja import query_stk
+    callback=payload.get("Body",{}).get("stkCallback",{})
+    checkout=callback.get("CheckoutRequestID")
+    if not checkout: return {"ResultCode":0,"ResultDesc":"Callback received"}
+    payment=db.execute(text("select id,status from public.payment_intents where checkout_request_id=:checkout"),{"checkout":checkout}).mappings().first()
+    if not payment: return {"ResultCode":0,"ResultDesc":"Unknown checkout"}
+    if payment["status"] in ("succeeded","failed"): return {"ResultCode":0,"ResultDesc":"Already processed"}
+    if str(callback.get("ResultCode",""))!="0":
+        db.execute(text("update public.payment_intents set status='failed',result_code=:code,result_desc=:desc,updated_at=now() where id=:id"),{"code":str(callback.get("ResultCode")),"desc":callback.get("ResultDesc","Payment not completed"),"id":str(payment["id"])})
+        db.execute(text("update public.orders set payment_status='failed' where id=(select order_id from public.payment_intents where id=:id)"),{"id":str(payment["id"])})
+        db.commit()
+        return {"ResultCode":0,"ResultDesc":"Failure callback recorded"}
+    verified=await query_stk(checkout)
+    if str(verified.get("ResultCode",""))!="0": return {"ResultCode":0,"ResultDesc":"Payment is not yet verified"}
+    metadata={x.get("Name"):x.get("Value") for x in callback.get("CallbackMetadata",{}).get("Item",[]) if isinstance(x,dict)}
+    receipt=str(metadata.get("MpesaReceiptNumber",""))
+    db.execute(text("""update public.payment_intents set status='succeeded',provider_reference=:receipt,result_code='0',result_desc='Payment confirmed by Safaricom STK query',updated_at=now() where id=:id"""),{"receipt":receipt or None,"id":str(payment["id"])})
+    db.execute(text("update public.orders set payment_status='paid',paid_at=now() where id=(select order_id from public.payment_intents where id=:id)"),{"id":str(payment["id"])})
+    if receipt:
+        db.execute(text("""insert into public.mpesa_transactions(payment_intent_id,receipt_number,phone_number,amount_kes,transaction_date,raw_callback)
+          values(:id,:receipt,:phone,:amount,:date,cast(:raw as jsonb)) on conflict(receipt_number) do nothing"""),
+          {"id":str(payment["id"]),"receipt":receipt,"phone":str(metadata.get("PhoneNumber","")),"amount":metadata.get("Amount"),"date":str(metadata.get("TransactionDate","")),"raw":json.dumps(payload)})
+    db.commit()
+    return {"ResultCode":0,"ResultDesc":"Payment verified and recorded"}
 
 
 class NenvaChatInput(BaseModel):
