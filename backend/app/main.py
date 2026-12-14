@@ -212,306 +212,105 @@ def _account_engine() -> Engine:
 def _hash_password(password: str) -> str:
     salt = secrets.token_bytes(16)
     digest = hashlib.scrypt(password.encode(), salt=salt, n=16384, r=8, p=1)
-    return base64.urlsafe_b64encode(salt).decode() + chr(36)@app.get("/api/health", response_model=HealthResponse)
-def health() -> HealthResponse:
-    engine = getattr(app.state, "engine", None)
-    if engine is None:
-        db_state = "not_configured" if not os.getenv("DATABASE_URL") else "unavailable"
-    else:
-        try:
-            with engine.connect() as connection:
-                connection.execute(text("SELECT 1"))
-            db_state = "connected"
-        except Exception:
-            db_state = "unavailable"
-    return HealthResponse(
-        status="ok" if db_state in ("connected", "not_configured") else "degraded",
-        service="PataPlug API",
-        version="1.1.0",
-        database=db_state,
-    )
+    return f"{base64.urlsafe_b64encode(salt).decode()}:{base64.urlsafe_b64encode(digest).decode()}"
 
-@app.get("/api/services")
-def list_services() -> dict[str, Any]:
-    engine = getattr(app.state, "engine", None)
-    if engine is not None:
-        try:
-            with engine.connect() as connection:
-                rows = connection.execute(
-                    text("SELECT code, name, description FROM service_categories WHERE is_enabled = TRUE ORDER BY name")
-                ).mappings().all()
-            return {"count": len(rows), "items": [dict(row) | {"availability": "directory_ready"} for row in rows]}
-        except Exception:
-            logger.exception("Could not read service catalogue from PostgreSQL; using built-in catalogue")
-    return {
-        "count": len(MODULES),
-        "items": [{"code": code, "name": name, "description": description, "availability": "directory_ready"} for code, name, description in MODULES],
-    }
-
-@app.get("/api/services/{code}")
-def get_service(code: str) -> dict[str, str]:
-    for module_code, name, description in MODULES:
-        if module_code.lower() == code.lower():
-            return {"code": module_code, "name": name, "description": description, "availability": "directory_ready"}
-    raise HTTPException(status_code=404, detail="Service category not found")
-
-@app.get("/api/businesses")
-def list_businesses(
-    q: str | None = Query(default=None, max_length=120),
-    category: str | None = Query(default=None, max_length=40),
-    county: str | None = Query(default=None, max_length=100),
-    town: str | None = Query(default=None, max_length=120),
-    limit: int = Query(default=30, ge=1, le=100),
-    offset: int = Query(default=0, ge=0),
-) -> dict[str, Any]:
-    engine = getattr(app.state, "engine", None)
-    if engine is None:
-        if getattr(app.state, "database_error", None):
-            raise HTTPException(status_code=503, detail="Business directory is temporarily unavailable")
-        return {"count": 0, "items": [], "message": "Business listings are not connected yet."}
-    filters = ["public_status = 'published'"]
-    params: dict[str, Any] = {"limit": limit, "offset": offset}
-    for key, value in (("category_code", category), ("county", county), ("town", town)):
-        if value:
-            filters.append(f"LOWER({key}) = LOWER(:{key})")
-            params[key] = value.strip()
-    if q and q.strip():
-        filters.append("(display_name ILIKE :q OR description ILIKE :q OR COALESCE(address, '') ILIKE :q)")
-        params["q"] = f"%{q.strip()}%"
-    where = " AND ".join(filters)
+def _verify_password(password: str, stored: str) -> bool:
     try:
-        with engine.connect() as connection:
-            total = connection.execute(text(f"SELECT COUNT(*) FROM public_business_listings WHERE {where}"), params).scalar_one()
-            rows = connection.execute(
-                text(f"""SELECT id::text AS id, display_name, description, category_code,
-                                county, town, address, latitude, longitude, contact_phone
-                         FROM public_business_listings WHERE {where}
-                         ORDER BY display_name LIMIT :limit OFFSET :offset"""),
-                params,
-            ).mappings().all()
-        return {"count": total, "items": [dict(row) for row in rows]}
-    except Exception as exc:
-        logger.exception("Business directory query failed")
-        raise HTTPException(status_code=503, detail="Business directory is temporarily unavailable") from exc
+        salt_text, digest_text = stored.split(":", 1)
+        salt = base64.urlsafe_b64decode(salt_text.encode())
+        expected = base64.urlsafe_b64decode(digest_text.encode())
+        actual = hashlib.scrypt(password.encode(), salt=salt, n=16384, r=8, p=1)
+        return hmac.compare_digest(actual, expected)
+    except Exception:
+        return False
 
-
-@app.get("/api/providers/nearby")
-def nearby_providers(
-    latitude: float = Query(..., ge=-90, le=90),
-    longitude: float = Query(..., ge=-180, le=180),
-    service_code: str = Query(default="PDrive", max_length=40),
-    radius_km: float = Query(default=25, gt=0, le=100),
-    limit: int = Query(default=20, ge=1, le=50),
-) -> dict[str, Any]:
-    """Return approved, opted-in providers near a pickup point without exposing home addresses."""
-    engine = getattr(app.state, "engine", None)
-    if engine is None:
-        return {"count": 0, "items": [], "message": "Provider matching is unavailable until the database is connected."}
-    distance = """(6371 * acos(LEAST(1, GREATEST(-1,
-        cos(radians(:latitude)) * cos(radians(latitude)) *
-        cos(radians(longitude) - radians(:longitude)) +
-        sin(radians(:latitude)) * sin(radians(latitude))
-    ))))"""
-    try:
-        with engine.connect() as connection:
-            rows = connection.execute(text(f"""SELECT id::text AS id, display_name, vehicle_type,
-                vehicle_registration, rating, completed_jobs,
-                ROUND(({distance})::numeric, 1)::float AS distance_km,
-                GREATEST(1, CEIL(({distance}) / 22.0 * 60))::int AS eta_minutes
-                FROM service_provider_profiles
-                WHERE public_status = 'approved' AND is_available = TRUE
-                  AND :service_code = ANY(service_codes)
-                  AND ({distance}) <= :radius_km
-                ORDER BY ({distance}) ASC LIMIT :limit"""), {
-                "latitude": latitude, "longitude": longitude, "service_code": service_code,
-                "radius_km": radius_km, "limit": limit,
-            }).mappings().all()
-        return {"count": len(rows), "items": [dict(row) for row in rows],
-                "eta_note": "Arrival times are distance-based estimates, not live traffic navigation."}
-    except Exception as exc:
-        logger.exception("Nearby provider matching failed")
-        raise HTTPException(status_code=503, detail="Nearby provider matching is temporarily unavailable") from exc
-@app.get("/api/health", response_model=HealthResponse)
-def health() -> HealthResponse:
-    engine = getattr(app.state, "engine", None)
-    if engine is None:
-        db_state = "not_configured" if not os.getenv("DATABASE_URL") else "unavailable"
-    else:
-        try:
-            with engine.connect() as connection:
-                connection.execute(text("SELECT 1"))
-            db_state = "connected"
-        except Exception:
-            db_state = "unavailable"
-    return HealthResponse(
-        status="ok" if db_state in ("connected", "not_configured") else "degraded",
-        service="PataPlug API",
-        version="1.1.0",
-        database=db_state,
-    )
-
-@app.get("/api/services")
-def list_services() -> dict[str, Any]:
-    engine = getattr(app.state, "engine", None)
-    if engine is not None:
-        try:
-            with engine.connect() as connection:
-                rows = connection.execute(
-                    text("SELECT code, name, description FROM service_categories WHERE is_enabled = TRUE ORDER BY name")
-                ).mappings().all()
-            return {"count": len(rows), "items": [dict(row) | {"availability": "directory_ready"} for row in rows]}
-        except Exception:
-            logger.exception("Could not read service catalogue from PostgreSQL; using built-in catalogue")
-    return {
-        "count": len(MODULES),
-        "items": [{"code": code, "name": name, "description": description, "availability": "directory_ready"} for code, name, description in MODULES],
-    }
-
-@app.get("/api/services/{code}")
-def get_service(code: str) -> dict[str, str]:
-    for module_code, name, description in MODULES:
-        if module_code.lower() == code.lower():
-            return {"code": module_code, "name": name, "description": description, "availability": "directory_ready"}
-    raise HTTPException(status_code=404, detail="Service category not found")
-
-@app.get("/api/businesses")
-def list_businesses(
-    q: str | None = Query(default=None, max_length=120),
-    category: str | None = Query(default=None, max_length=40),
-    county: str | None = Query(default=None, max_length=100),
-    town: str | None = Query(default=None, max_length=120),
-    limit: int = Query(default=30, ge=1, le=100),
-    offset: int = Query(default=0, ge=0),
-) -> dict[str, Any]:
-    engine = getattr(app.state, "engine", None)
-    if engine is None:
-        if getattr(app.state, "database_error", None):
-            raise HTTPException(status_code=503, detail="Business directory is temporarily unavailable")
-        return {"count": 0, "items": [], "message": "Business listings are not connected yet."}
-    filters = ["public_status = 'published'"]
-    params: dict[str, Any] = {"limit": limit, "offset": offset}
-    for key, value in (("category_code", category), ("county", county), ("town", town)):
-        if value:
-            filters.append(f"LOWER({key}) = LOWER(:{key})")
-            params[key] = value.strip()
-    if q and q.strip():
-        filters.append("(display_name ILIKE :q OR description ILIKE :q OR COALESCE(address, '') ILIKE :q)")
-        params["q"] = f"%{q.strip()}%"
-    where = " AND ".join(filters)
-    try:
-        with engine.connect() as connection:
-            total = connection.execute(text(f"SELECT COUNT(*) FROM public_business_listings WHERE {where}"), params).scalar_one()
-            rows = connection.execute(
-                text(f"""SELECT id::text AS id, display_name, description, category_code,
-                                county, town, address, latitude, longitude, contact_phone
-                         FROM public_business_listings WHERE {where}
-                         ORDER BY display_name LIMIT :limit OFFSET :offset"""),
-                params,
-            ).mappings().all()
-        return {"count": total, "items": [dict(row) for row in rows]}
-    except Exception as exc:
-        logger.exception("Business directory query failed")
-        raise HTTPException(status_code=503, detail="Business directory is temporarily unavailable") from exc
-
-
-@app.get("/api/providers/nearby")
-def nearby_providers(
-    latitude: float = Query(..., ge=-90, le=90),
-    longitude: float = Query(..., ge=-180, le=180),
-    service_code: str = Query(default="PDrive", max_length=40),
-    radius_km: float = Query(default=25, gt=0, le=100),
-    limit: int = Query(default=20, ge=1, le=50),
-) -> dict[str, Any]:
-    """Return approved, opted-in providers near a pickup point without exposing home addresses."""
-    engine = getattr(app.state, "engine", None)
-    if engine is None:
-        return {"count": 0, "items": [], "message": "Provider matching is unavailable until the database is connected."}
-    distance = """(6371 * acos(LEAST(1, GREATEST(-1,
-        cos(radians(:latitude)) * cos(radians(latitude)) *
-        cos(radians(longitude) - radians(:longitude)) +
-        sin(radians(:latitude)) * sin(radians(latitude))
-    ))))"""
-    try:
-        with engine.connect() as connection:
-            rows = connection.execute(text(f"""SELECT id::text AS id, display_name, vehicle_type,
-                vehicle_registration, rating, completed_jobs,
-                ROUND(({distance})::numeric, 1)::float AS distance_km,
-                GREATEST(1, CEIL(({distance}) / 22.0 * 60))::int AS eta_minutes
-                FROM service_provider_profiles
-                WHERE public_status = 'approved' AND is_available = TRUE
-                  AND :service_code = ANY(service_codes)
-                  AND ({distance}) <= :radius_km
-                ORDER BY ({distance}) ASC LIMIT :limit"""), {
-                "latitude": latitude, "longitude": longitude, "service_code": service_code,
-                "radius_km": radius_km, "limit": limit,
-            }).mappings().all()
-        return {"count": len(rows), "items": [dict(row) for row in rows],
-                "eta_note": "Arrival times are distance-based estimates, not live traffic navigation."}
-    except Exception as exc:
-        logger.exception("Nearby provider matching failed")
-        raise HTTPException(status_code=503, detail="Nearby provider matching is temporarily unavailable") from exc
-, 1); salt = base64.urlsafe_b64decode(salt_text); expected = base64.urlsafe_b64decode(digest_text)
-        return hmac.compare_digest(hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1), expected)
-    except Exception: return False
 def _make_token(subject: str, role: str) -> str:
-    secret = os.getenv('AUTH_SECRET_KEY', '')
-    if len(secret) < 32: raise HTTPException(status_code=503, detail='AUTH_SECRET_KEY (32+ characters) is not configured.')
-    payload = base64.urlsafe_b64encode(json.dumps({'sub':subject,'role':role,'exp':int(time.time())+86400}).encode()).decode().rstrip('=')
-    sig = hmac.new(secret.encode(), payload.encode(), hashlib.sha256).digest()
-    return payload + '.' + base64.urlsafe_b64encode(sig).decode().rstrip('=')
+    secret = os.getenv("AUTH_SECRET_KEY", "")
+    if len(secret) < 32:
+        raise HTTPException(status_code=503, detail="AUTH_SECRET_KEY (32+ characters) is not configured.")
+    payload = base64.urlsafe_b64encode(json.dumps({"sub": subject, "role": role, "exp": int(time.time()) + 86400}).encode()).decode().rstrip("=")
+    signature = hmac.new(secret.encode(), payload.encode(), hashlib.sha256).digest()
+    encoded = base64.urlsafe_b64encode(signature).decode().rstrip("=")
+    return f"{payload}.{encoded}"
+
 def _claims(authorization: str | None) -> dict[str, Any]:
-    if not authorization or not authorization.startswith('Bearer '): raise HTTPException(status_code=401, detail='Sign in to continue.')
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Sign in to continue.")
     try:
-        payload, signature = authorization[7:].split('.',1); secret = os.getenv('AUTH_SECRET_KEY','')
-        expected = base64.urlsafe_b64encode(hmac.new(secret.encode(),payload.encode(),hashlib.sha256).digest()).decode().rstrip('=')
-        if not secret or not hmac.compare_digest(signature,expected): raise ValueError('signature')
-        claims = json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload)%4)))
-        if claims.get('exp',0) < time.time(): raise ValueError('expired')
+        payload, signature = authorization[7:].split(".", 1)
+        secret = os.getenv("AUTH_SECRET_KEY", "")
+        raw = hmac.new(secret.encode(), payload.encode(), hashlib.sha256).digest()
+        expected = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+        if not secret or not hmac.compare_digest(signature, expected):
+            raise ValueError("signature")
+        padded = payload + ("=" * (-len(payload) % 4))
+        claims = json.loads(base64.urlsafe_b64decode(padded))
+        if claims.get("exp", 0) < time.time():
+            raise ValueError("expired")
         return claims
-    except Exception as exc: raise HTTPException(status_code=401, detail='Session invalid or expired.') from exc
-@app.post('/api/auth/register')
+    except Exception as exc:
+        raise HTTPException(status_code=401, detail="Session invalid or expired.") from exc
+
+@app.post("/api/auth/register")
 def register_account(data: RegisterRequest) -> dict[str, Any]:
     email, phone = data.email.strip().lower(), data.phone.strip()
-    if '@' not in email: raise HTTPException(status_code=422, detail='Enter a valid email address.')
+    if "@" not in email:
+        raise HTTPException(status_code=422, detail="Enter a valid email address.")
     with _account_engine().begin() as db:
-        if db.execute(text('SELECT 1 FROM platform_users WHERE LOWER(email)=:e OR phone_e164=:p'),{'e':email,'p':phone}).first(): raise HTTPException(status_code=409, detail='Email or phone is already registered.')
-        row=db.execute(text('INSERT INTO platform_users(phone_e164,display_name,email,password_hash) VALUES(:p,:n,:e,:h) RETURNING id::text AS id,display_name,email'),{'p':phone,'n':data.name.strip(),'e':email,'h':_hash_password(data.password)}).mappings().one()
-        db.execute(text("INSERT INTO user_roles(user_id,role) VALUES(:id,'customer')"),{'id':row['id']})
-    return {'token':_make_token(row['id'],'customer'),'user':dict(row),'role':'customer'}
-@app.post('/api/auth/login')
+        existing = db.execute(text("SELECT 1 FROM platform_users WHERE LOWER(email)=:email OR phone_e164=:phone"), {"email": email, "phone": phone}).first()
+        if existing:
+            raise HTTPException(status_code=409, detail="Email or phone is already registered.")
+        row = db.execute(text("INSERT INTO platform_users(phone_e164,display_name,email,password_hash) VALUES(:phone,:name,:email,:password_hash) RETURNING id::text AS id,display_name,email"), {"phone": phone, "name": data.name.strip(), "email": email, "password_hash": _hash_password(data.password)}).mappings().one()
+        db.execute(text("INSERT INTO user_roles(user_id,role) VALUES(:id, 'customer')"), {"id": row["id"]})
+    return {"token": _make_token(row["id"], "customer"), "user": dict(row), "role": "customer"}
+
+@app.post("/api/auth/login")
 def login_account(data: LoginRequest) -> dict[str, Any]:
-    with _account_engine().connect() as db: row=db.execute(text('SELECT id::text AS id,display_name,email,password_hash,account_status FROM platform_users WHERE LOWER(email)=:e'),{'e':data.email.strip().lower()}).mappings().first()
-    if not row or row['account_status']!='active' or not row['password_hash'] or not _verify_password(data.password,row['password_hash']): raise HTTPException(status_code=401,detail='Email or password is incorrect.')
-    return {'token':_make_token(row['id'],'customer'),'user':{'id':row['id'],'display_name':row['display_name'],'email':row['email']},'role':'customer'}
-@app.post('/api/admin/login')
-def admin_login(data: LoginRequest) -> dict[str, Any]:
-    email=os.getenv('ADMIN_EMAIL','pataplug@gmail.com').strip().lower(); password=os.getenv('ADMIN_PASSWORD','')
-    if not password: raise HTTPException(status_code=503,detail='ADMIN_PASSWORD is not configured on the API.')
-    if not hmac.compare_digest(data.email.strip().lower(),email) or not hmac.compare_digest(data.password,password): raise HTTPException(status_code=401,detail='Admin email or password is incorrect.')
-    return {'token':_make_token(email,'admin'),'user':{'email':email},'role':'admin'}
-@app.get('/api/auth/me')
-def auth_me(authorization: str | None = Header(default=None)) -> dict[str, Any]:
-    claims=_claims(authorization)
-    if claims.get('role')=='admin':
-        if claims.get('sub')!=os.getenv('ADMIN_EMAIL','pataplug@gmail.com').strip().lower(): raise HTTPException(status_code=403,detail='Admin access denied.')
-        return {'role':'admin','email':claims['sub']}
-    with _account_engine().connect() as db: row=db.execute(text('SELECT id::text AS id,display_name,email,account_status FROM platform_users WHERE id=:id'),{'id':claims['sub']}).mappings().first()
-    if not row or row['account_status']!='active': raise HTTPException(status_code=401,detail='Account unavailable.')
-    return {'role':claims.get('role','customer'),'user':dict(row)}
-@app.get('/api/admin/overview')
-def admin_overview(authorization: str | None = Header(default=None)) -> dict[str, Any]:
-    claims=_claims(authorization)
-    if claims.get('role')!='admin' or claims.get('sub')!=os.getenv('ADMIN_EMAIL','pataplug@gmail.com').strip().lower(): raise HTTPException(status_code=403,detail='Admin access required.')
     with _account_engine().connect() as db:
-        users=db.execute(text('SELECT COUNT(*) FROM platform_users')).scalar_one()
-        providers=db.execute(text('SELECT COUNT(*) FROM provider_profiles')).scalar_one()
-        requests=db.execute(text('SELECT COUNT(*) FROM service_requests')).scalar_one()
-        pending=db.execute(text("SELECT COUNT(*) FROM provider_profiles WHERE verification_status='pending'")).scalar_one()
-    return {'users':users,'providers':providers,'requests':requests,'pending_provider_reviews':pending}
+        row = db.execute(text("SELECT id::text AS id,display_name,email,password_hash,account_status FROM platform_users WHERE LOWER(email)=:email"), {"email": data.email.strip().lower()}).mappings().first()
+    if not row or row["account_status"] != "active" or not row["password_hash"] or not _verify_password(data.password, row["password_hash"]):
+        raise HTTPException(status_code=401, detail="Email or password is incorrect.")
+    user = {"id": row["id"], "display_name": row["display_name"], "email": row["email"]}
+    return {"token": _make_token(row["id"], "customer"), "user": user, "role": "customer"}
+
+@app.post("/api/admin/login")
+def admin_login(data: LoginRequest) -> dict[str, Any]:
+    email = os.getenv("ADMIN_EMAIL", "pataplug@gmail.com").strip().lower()
+    password = os.getenv("ADMIN_PASSWORD", "")
+    if not password:
+        raise HTTPException(status_code=503, detail="ADMIN_PASSWORD is not configured on the API.")
+    if not hmac.compare_digest(data.email.strip().lower(), email) or not hmac.compare_digest(data.password, password):
+        raise HTTPException(status_code=401, detail="Admin email or password is incorrect.")
+    return {"token": _make_token(email, "admin"), "user": {"email": email}, "role": "admin"}
+
+@app.get("/api/auth/me")
+def auth_me(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    claims = _claims(authorization)
+    if claims.get("role") == "admin":
+        if claims.get("sub") != os.getenv("ADMIN_EMAIL", "pataplug@gmail.com").strip().lower():
+            raise HTTPException(status_code=403, detail="Admin access denied.")
+        return {"role": "admin", "email": claims["sub"]}
+    with _account_engine().connect() as db:
+        row = db.execute(text("SELECT id::text AS id,display_name,email,account_status FROM platform_users WHERE id=:id"), {"id": claims["sub"]}).mappings().first()
+    if not row or row["account_status"] != "active":
+        raise HTTPException(status_code=401, detail="Account unavailable.")
+    return {"role": claims.get("role", "customer"), "user": dict(row)}
+
+@app.get("/api/admin/overview")
+def admin_overview(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    claims = _claims(authorization)
+    if claims.get("role") != "admin" or claims.get("sub") != os.getenv("ADMIN_EMAIL", "pataplug@gmail.com").strip().lower():
+        raise HTTPException(status_code=403, detail="Admin access required.")
+    with _account_engine().connect() as db:
+        users = db.execute(text("SELECT COUNT(*) FROM platform_users")).scalar_one()
+        providers = db.execute(text("SELECT COUNT(*) FROM provider_profiles")).scalar_one()
+        requests = db.execute(text("SELECT COUNT(*) FROM service_requests")).scalar_one()
+        pending = db.execute(text("SELECT COUNT(*) FROM provider_profiles WHERE verification_status='pending'")).scalar_one()
+    return {"users": users, "providers": providers, "requests": requests, "pending_provider_reviews": pending}
+
 @app.get("/")
 def root() -> dict[str, str]:
     return {"name": "PataPlug API", "status": "running", "docs": "/docs"}
-
 @app.get("/api/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     engine = getattr(app.state, "engine", None)
