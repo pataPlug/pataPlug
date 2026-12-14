@@ -331,12 +331,6 @@ def nearby_providers(
     except Exception as exc:
         logger.exception("Nearby provider matching failed")
         raise HTTPException(status_code=503, detail="Nearby provider matching is temporarily unavailable") from exc
- + base64.urlsafe_b64encode(digest).decode()
-def _verify_password(password: str, stored: str) -> bool:
-    try:
-        salt_text, digest_text = stored.split(' -> dict[str, str]:
-    return {"name": "PataPlug API", "status": "running", "docs": "/docs"}
-
 @app.get("/api/health", response_model=HealthResponse)
 def health() -> HealthResponse:
     engine = getattr(app.state, "engine", None)
