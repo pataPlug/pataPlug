@@ -1,5 +1,6 @@
 -- PataPlug production domain schema. Apply once in Supabase SQL Editor.
 create extension if not exists pgcrypto;
+create extension if not exists postgis;
 create table if not exists public.profiles (
  id uuid primary key references auth.users(id) on delete cascade,
  full_name text not null default '',
