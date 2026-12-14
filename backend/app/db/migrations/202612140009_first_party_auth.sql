@@ -65,7 +65,7 @@ begin
                 email_verified=public.users.email_verified or excluded.email_verified
         $copy$;
     end if;
-end $;
+end $$;
 
 -- Ensure every migrated account has a profile row. Existing profile roles and
 -- other profile fields are preserved; only an empty name is backfilled.
