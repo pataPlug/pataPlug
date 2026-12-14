@@ -624,9 +624,11 @@ def provider_open_requests(authorization: str | None = Header(default=None)) -> 
         rows = db.execute(text("""SELECT r.id::text AS id,r.reference,r.service_code,r.request_data,
             r.pickup_label,r.destination_label,r.status,o.estimated_arrival_minutes,
             o.quoted_amount_minor,o.expires_at,r.created_at
-            FROM request_offers o JOIN service_requests r ON r.id=o.request_id
-            WHERE o.provider_user_id=:uid AND o.offer_status='pending'
-              AND r.status IN ('searching','offered') AND (o.expires_at IS NULL OR o.expires_at>NOW())
+            FROM service_requests r LEFT JOIN request_offers o
+              ON o.request_id=r.id AND o.provider_user_id=:uid
+            WHERE (o.offer_status='pending' AND r.status IN ('searching','offered')
+                   AND (o.expires_at IS NULL OR o.expires_at>NOW()))
+               OR (r.assigned_provider_user_id=:uid AND r.status IN ('accepted','arriving','in_progress'))
             ORDER BY r.created_at DESC LIMIT 100"""), {"uid": user_id}).mappings().all()
     return {"count": len(rows), "items": [_request_dict(row) for row in rows]}
 
