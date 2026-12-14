@@ -10,6 +10,10 @@ services:
         value: production
       - key: DATABASE_URL
         sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
       - key: CORS_ORIGINS
         value: https://pataplug.onrender.com
       - key: OPENROUTER_API_KEY
