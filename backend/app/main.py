@@ -19,6 +19,8 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "X-Client-Info"],
 )
 app.include_router(auth_router, prefix=settings.api_v1_prefix)
+# Backward-compatible aliases for clients configured with the API root URL.
+app.include_router(auth_router)
 app.include_router(services_router, prefix=settings.api_v1_prefix)
 app.include_router(domain_router, prefix=settings.api_v1_prefix)
 app.include_router(provider_router, prefix=settings.api_v1_prefix)
