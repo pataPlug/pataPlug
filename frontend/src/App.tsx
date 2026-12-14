@@ -110,27 +110,51 @@ function App(){
  useEffect(()=>{const onPop=()=>setSelected(getServiceFromPath());window.addEventListener("popstate",onPop);return()=>window.removeEventListener("popstate",onPop);},[]);
  useEffect(()=>{if(!selected)return;const base=(import.meta as any).env.VITE_API_BASE_URL||"";if(!base){setApiBusinesses([]);return;}let active=true;setLoadingBusinesses(true);fetch(`${base.replace(/\/$/,"")}/api/businesses?category=${encodeURIComponent(selected.code)}&limit=50`).then(r=>{if(!r.ok)throw new Error("Directory unavailable");return r.json();}).then(d=>{if(active)setApiBusinesses(d.items||[]);}).catch(()=>{if(active)setApiBusinesses([]);}).finally(()=>{if(active)setLoadingBusinesses(false);});return()=>{active=false;};},[selected]);
  const chooseLocation=()=>{
-  if(!navigator.geolocation){setLocationError("This browser cannot access GPS. Enter your pickup area manually.");setLocationOpen(true);return;}
-  setLocationError("");setPickupCoords(null);setPickupAccuracy(null);setOrigin("");setLocation("Requesting GPS permission…");
-  let watchId:number|undefined;let finished=false;
-  const finish=()=>{if(watchId!==undefined)navigator.geolocation.clearWatch(watchId);};
-  const fail=(message:string)=>{if(finished)return;finished=true;finish();setPickupCoords(null);setPickupAccuracy(null);setLocation("Location unavailable");setLocationError(message);setLocationOpen(true);};
-  const accept=async(p:GeolocationPosition)=>{
-   if(finished)return;
-   const lat=p.coords.latitude,lon=p.coords.longitude,accuracy=p.coords.accuracy;
-   setPickupAccuracy(accuracy);
-   if(!Number.isFinite(accuracy)||accuracy>250){setLocation("Improving GPS accuracy…");return;}
-   finished=true;finish();setPickupCoords({lat,lon});setOrigin("Current location");setLocation("Finding your pickup address…");
-   try{const params=new URLSearchParams({lat:String(lat),lon:String(lon)});const response=await fetch("https://photon.komoot.io/reverse?"+params.toString());if(!response.ok)throw new Error("Reverse lookup unavailable");const data=await response.json();const place=data.features?.[0]?.properties||{};const label=[place.name,place.street,place.district,place.city||place.town||place.village,place.state].filter((v,i,a)=>v&&a.indexOf(v)===i).join(", ");if(label){setOrigin(label);setLocation(label);}else{setOrigin("Current GPS location");setLocation("Current GPS location");}}catch{setOrigin("Current GPS location");setLocation("Current GPS location");}
+   if(!navigator.geolocation){setLocationError("This browser cannot access GPS. Use a browser with location support or enter your pickup area manually.");setLocationOpen(true);return;}
+   setLocationError("");setPickupCoords(null);setPickupAccuracy(null);setOrigin("");setLocation("Requesting location permission…");
+   let watchId:number|undefined;let finished=false;let timeoutId:number|undefined;let latestAccuracy:number|null=null;
+   const finish=()=>{if(watchId!==undefined){navigator.geolocation.clearWatch(watchId);watchId=undefined;}if(timeoutId!==undefined){window.clearTimeout(timeoutId);timeoutId=undefined;}};
+   const fail=(message:string)=>{if(finished)return;finished=true;finish();setPickupCoords(null);setPickupAccuracy(latestAccuracy);setLocation("Location unavailable");setLocationError(message);setLocationOpen(true);};
+   const accept=async(p:GeolocationPosition)=>{
+    if(finished)return;
+    const lat=p.coords.latitude,lon=p.coords.longitude,accuracy=p.coords.accuracy;
+    latestAccuracy=accuracy;setPickupAccuracy(accuracy);
+    if(!Number.isFinite(accuracy)||accuracy>250){setLocation("Improving GPS accuracy…");return;}
+    finished=true;finish();setPickupCoords({lat,lon});setOrigin("Current location");setLocation("Finding your pickup address…");
+    try{const params=new URLSearchParams({lat:String(lat),lon:String(lon)});const response=await fetch("https://photon.komoot.io/reverse?"+params.toString());if(!response.ok)throw new Error("Reverse lookup unavailable");const data=await response.json();const place=data.features?.[0]?.properties||{};const label=[place.name,place.street,place.district,place.city||place.town||place.village,place.state].filter((v,i,a)=>v&&a.indexOf(v)===i).join(", ");if(label){setOrigin(label);setLocation(label);}else{setOrigin("Current GPS location");setLocation("Current GPS location");}}catch{setOrigin("Current GPS location");setLocation("Current GPS location");}
+   };
+   const messages:Record<number,string>={1:"Location is blocked for PataPlug in your browser or device settings. Change this site's Location permission to Allow, then reload PDrive.",2:"Your device could not get a GPS fix. Turn on device Location services and precise location, then try again.",3:"GPS is taking too long. Check device Location services or move somewhere with a clearer view of the sky, then try again."};
+   const startWatch=()=>{
+    if(finished||watchId!==undefined)return;
+    try{
+     watchId=navigator.geolocation.watchPosition(accept,error=>{if(error.code===1){fail(messages[1]);}else if(error.code===2){fail(messages[2]);}else{fail(messages[3]);}},{enableHighAccuracy:true,timeout:30000,maximumAge:0});
+     timeoutId=window.setTimeout(()=>{if(!finished){fail(latestAccuracy!==null&&latestAccuracy>250?"Your device is only providing an approximate location (±"+Math.round(latestAccuracy)+" m). Enable precise location/GPS and try again.":"GPS did not return a precise location. Check your device Location settings and try again.");}},30000);
+    }catch{fail("Could not start GPS. Check your browser and device location settings, then reload PDrive.");}
+   };
+   const requestPosition=()=>{
+    try{
+     // getCurrentPosition triggers the browser's native permission prompt when
+     // this origin's permission is still set to Ask.
+     navigator.geolocation.getCurrentPosition(position=>{
+      accept(position);
+      if(!finished)startWatch();
+     },error=>{
+      if(error.code===1){fail(messages[1]);}
+      else{startWatch();}
+     },{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+    }catch{fail("Could not request your location. Check that this page is open over HTTPS and browser location access is available.");}
+   };
+   // A denied permission cannot display another native prompt. Otherwise request
+   // a fresh GPS position immediately when PDrive opens.
+   if(navigator.permissions?.query){
+    navigator.permissions.query({name:"geolocation" as PermissionName}).then(permission=>{
+     if(permission.state==="denied"){fail(messages[1]);}
+     else{requestPosition();}
+    }).catch(requestPosition);
+   }else{requestPosition();}
   };
-  const messages:Record<number,string>={1:"Location permission was denied. Allow location access for PataPlug in your browser or phone settings, then tap Try again.",2:"Your device could not get a GPS fix. Turn on device location services and try again.",3:"GPS is taking too long. Move somewhere with a clearer view of the sky or try again."};
-  try{
-   watchId=navigator.geolocation.watchPosition(accept,error=>{fail(messages[error.code]||"Could not determine your GPS location. Enter your pickup area manually.");},{enableHighAccuracy:true,timeout:30000,maximumAge:0});
-   window.setTimeout(()=>{if(!finished){const accuracy=pickupAccuracy;fail(accuracy!==null&&accuracy>250?"Your device only returned an approximate location (±"+Math.round(accuracy)+" m). Turn on precise location/GPS and try again.":"GPS did not return an accurate location. Check that device location services are enabled.");}},30000);
-  }catch{fail("Could not start GPS. Check your browser location permission and try again.");}
- };
- useEffect(()=>{if(selected?.code==="PDrive"&&!pickupCoords)chooseLocation();},[selected?.code]);
- useEffect(()=>{if(selected?.code!=="PDrive"||destinationCoords||destination.trim().length<3){setDestinationSuggestions([]);setDestinationLoading(false);return;}let active=true;const timer=window.setTimeout(async()=>{setDestinationLoading(true);try{const params=new URLSearchParams({q:destination,limit:"6",lang:"en"});if(pickupCoords){params.set("lat",String(pickupCoords.lat));params.set("lon",String(pickupCoords.lon));}const response=await fetch("https://photon.komoot.io/api/?"+params.toString());if(!response.ok)throw new Error("Place search unavailable");const data=await response.json();if(active)setDestinationSuggestions((data.features||[]).map((feature:any)=>{const p=feature.properties||{};const c=feature.geometry?.coordinates||[];return {label:[p.name,p.street,p.district,p.city||p.town||p.village,p.state,p.country].filter((v,i,a)=>v&&a.indexOf(v)===i).join(", "),lat:c[1],lon:c[0],type:p.type};}).filter((place:any)=>place.label&&Number.isFinite(place.lat)&&Number.isFinite(place.lon)));}catch{if(active)setDestinationSuggestions([]);}finally{if(active)setDestinationLoading(false);}},350);return()=>{active=false;window.clearTimeout(timer);};},[destination,destinationCoords,pickupCoords,selected?.code]);
+  useEffect(()=>{if(selected?.code==="PDrive"&&!pickupCoords)chooseLocation();},[selected?.code]);
+  useEffect(()=>{if(selected?.code!=="PDrive"||destinationCoords||destination.trim().length<3){setDestinationSuggestions([]);setDestinationLoading(false);return;}let active=true;const timer=window.setTimeout(async()=>{setDestinationLoading(true);try{const params=new URLSearchParams({q:destination,limit:"6",lang:"en"});if(pickupCoords){params.set("lat",String(pickupCoords.lat));params.set("lon",String(pickupCoords.lon));}const response=await fetch("https://photon.komoot.io/api/?"+params.toString());if(!response.ok)throw new Error("Place search unavailable");const data=await response.json();if(active)setDestinationSuggestions((data.features||[]).map((feature:any)=>{const p=feature.properties||{};const c=feature.geometry?.coordinates||[];return {label:[p.name,p.street,p.district,p.city||p.town||p.village,p.state,p.country].filter((v,i,a)=>v&&a.indexOf(v)===i).join(", "),lat:c[1],lon:c[0],type:p.type};}).filter((place:any)=>place.label&&Number.isFinite(place.lat)&&Number.isFinite(place.lon)));}catch{if(active)setDestinationSuggestions([]);}finally{if(active)setDestinationLoading(false);}},350);return()=>{active=false;window.clearTimeout(timer);};},[destination,destinationCoords,pickupCoords,selected?.code]);
  if (window.location.pathname === "/provider/setup") return <ProviderSetup />;
  if (["/login", "/register", "/admin/login", "/admin"].includes(window.location.pathname)) return <AuthPage />;
  if (selected) {
