@@ -18,6 +18,7 @@ create table if not exists public.vendor_settlements (
  updated_at timestamptz not null default now()
 );
 create index if not exists vendor_settlements_vendor_status_idx on public.vendor_settlements(vendor_id,status,created_at desc);
+alter table public.platform_settings enable row level security;
 alter table public.vendor_settlements enable row level security;
 create policy vendor_settlement_owner_read on public.vendor_settlements for select to authenticated
 using(vendor_id in(select id from public.providers where owner_id=auth.uid()));
