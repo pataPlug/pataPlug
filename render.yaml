@@ -12,6 +12,12 @@ services:
         sync: false
       - key: CORS_ORIGINS
         value: https://pataplug.onrender.com
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: NENVA_MODEL
+        value: openai/gpt-oss-20b
+      - key: APP_PUBLIC_URL
+        value: https://pataplug.onrender.com
   - type: web
     name: pataplug-web
     runtime: static
