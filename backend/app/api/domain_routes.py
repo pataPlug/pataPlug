@@ -238,35 +238,72 @@ class NenvaChatInput(BaseModel):
     history: list[dict] = Field(default_factory=list, max_length=20)
 
 @router.post("/nenva/chat")
-async def nenva_chat(payload: NenvaChatInput, user=Depends(get_current_user)):
+async def nenva_chat(payload: NenvaChatInput, db:Session=Depends(get_db), user=Depends(get_current_user)):
     import os
     import httpx
+    from app.modules.nenva.tools import TOOL_DEFINITIONS, search_marketplace, prepare_request
     api_key=os.getenv("OPENROUTER_API_KEY","").strip()
-    if not api_key:
-        raise HTTPException(503,"Nenva AI is not configured. Add OPENROUTER_API_KEY to the backend environment.")
+    if not api_key: raise HTTPException(503,"Nenva AI is not configured. Add OPENROUTER_API_KEY to the backend environment.")
     model=os.getenv("NENVA_MODEL","openai/gpt-oss-20b")
-    messages=[{"role":"system","content":"You are Nenva, the helpful assistant inside PataPlug. Help users discover and use PataPlug services in Kenya. Be clear, practical and honest. Never claim to have booked, paid, sent, dispatched or changed anything unless a connected PataPlug API confirms it. Ask for confirmation before consequential actions."}]
+    messages=[{"role":"system","content":"You are Nenva, PataPlug's task assistant for Kenya. Be concise, helpful and honest. You can search live PFood and PMart listings. For service enquiries, prepare a draft only; never say it was sent or booked until the user explicitly confirms it. Never claim a payment, booking, ride, delivery or order is complete unless the API confirms it. Do not ask for M-Pesa PINs."}]
     for item in payload.history:
         role=item.get("role")
         content=item.get("content")
-        if role in ("user","assistant") and isinstance(content,str):
-            messages.append({"role":role,"content":content[:8000]})
+        if role in ("user","assistant") and isinstance(content,str): messages.append({"role":role,"content":content[:8000]})
     messages.append({"role":"user","content":payload.message})
+    headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json","HTTP-Referer":os.getenv("APP_PUBLIC_URL","https://pataplug.onrender.com"),"X-Title":"PataPlug Nenva"}
     try:
         async with httpx.AsyncClient(timeout=45) as client:
-            response=await client.post(
-                "https://openrouter.ai/api/v1/chat/completions",
-                headers={"Authorization":"Bearer "+api_key,"Content-Type":"application/json","HTTP-Referer":os.getenv("APP_PUBLIC_URL","https://pataplug.onrender.com"),"X-Title":"PataPlug Nenva"},
-                json={"model":model,"messages":messages,"temperature":0.4}
-            )
-        if response.status_code>=400:
-            raise HTTPException(502,"Nenva's AI provider returned an error. Check model access and billing.")
-        data=response.json()
-        answer=data.get("choices",[{}])[0].get("message",{}).get("content")
-        if not isinstance(answer,str) or not answer.strip():
-            raise HTTPException(502,"Nenva did not receive a usable response.")
-        return {"reply":answer,"model":model}
-    except httpx.TimeoutException as exc:
-        raise HTTPException(504,"Nenva took too long to respond. Please try again.") from exc
-    except httpx.HTTPError as exc:
-        raise HTTPException(502,"Nenva could not reach its AI provider.") from exc
+            response=await client.post("https://openrouter.ai/api/v1/chat/completions",headers=headers,json={"model":model,"messages":messages,"tools":TOOL_DEFINITIONS,"tool_choice":"auto","temperature":0.3})
+            if response.status_code>=400: raise HTTPException(502,"Nenva's AI provider returned an error. Check model access and billing.")
+            data=response.json()
+            assistant=data.get("choices",[{}])[0].get("message",{})
+            calls=assistant.get("tool_calls") or []
+            search_results=None
+            for call in calls[:2]:
+                fn=call.get("function",{})
+                try: args=json.loads(fn.get("arguments") or "{}")
+                except ValueError: continue
+                if fn.get("name")=="search_marketplace":
+                    search_results=search_marketplace(db,args.get("service_key",""),str(args.get("query","")))
+                    messages.append(assistant)
+                    messages.append({"role":"tool","tool_call_id":call.get("id"),"content":json.dumps(search_results,default=str)})
+                elif fn.get("name")=="prepare_service_request":
+                    proposal=prepare_request(db,user_id(user),args,payload.message)
+                    return {"reply":"I prepared this service request for your review. Nothing has been submitted yet. Confirm below if the details are correct.","model":model,"proposed_action":proposal}
+            if search_results is not None:
+                response=await client.post("https://openrouter.ai/api/v1/chat/completions",headers=headers,json={"model":model,"messages":messages,"temperature":0.3})
+                if response.status_code>=400: raise HTTPException(502,"Nenva could not summarize the marketplace results.")
+                data=response.json()
+                answer=data.get("choices",[{}])[0].get("message",{}).get("content")
+                return {"reply":answer or "I found these available listings.", "model":model,"search_results":search_results}
+            answer=assistant.get("content")
+            if not isinstance(answer,str) or not answer.strip(): answer="I can help search PFood and PMart listings or prepare a service enquiry for your confirmation."
+            return {"reply":answer,"model":model}
+    except httpx.TimeoutException as exc: raise HTTPException(504,"Nenva took too long to respond. Please try again.") from exc
+    except httpx.HTTPError as exc: raise HTTPException(502,"Nenva could not reach its AI provider.") from exc
+
+@router.post("/nenva/tasks/{task_id}/confirm")
+def confirm_nenva_task(task_id:UUID,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    task=db.execute(text("select id,status,result from public.nenva_tasks where id=:id and user_id=:uid for update"),{"id":str(task_id),"uid":user_id(user)}).mappings().first()
+    if not task: raise HTTPException(404,"Nenva task not found")
+    if task["status"]!="awaiting_confirmation": raise HTTPException(409,"This task is no longer awaiting confirmation")
+    result=task["result"] if isinstance(task["result"],dict) else json.loads(task["result"] or "{}")
+    action=result.get("action") or {}
+    allowed={"pfix","pstay","pbook","pchat","pevents","phome","pwork","plearn","ptravel","phealth"}
+    if action.get("service_key") not in allowed: raise HTTPException(422,"Unsupported Nenva action")
+    row=db.execute(text("""insert into public.service_requests(customer_id,service_key,title,description,metadata)
+      values(:uid,:key,:title,:description,cast(:metadata as jsonb))
+      returning id,service_key,title,description,status,created_at"""),
+      {"uid":user_id(user),"key":action["service_key"],"title":action["title"],"description":action["description"],"metadata":json.dumps(action.get("metadata") or {})}).mappings().one()
+    db.execute(text("update public.nenva_tasks set status='completed',result=cast(:result as jsonb) where id=:id"),
+      {"id":str(task_id),"result":json.dumps({"confirmed":True,"service_request_id":str(row["id"])})})
+    db.commit()
+    return {"confirmed":True,"service_request":dict(row)}
+
+@router.post("/nenva/tasks/{task_id}/cancel")
+def cancel_nenva_task(task_id:UUID,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    row=db.execute(text("update public.nenva_tasks set status='cancelled' where id=:id and user_id=:uid and status='awaiting_confirmation' returning id,status"),{"id":str(task_id),"uid":user_id(user)}).mappings().first()
+    if not row: raise HTTPException(404,"Pending Nenva task not found")
+    db.commit()
+    return dict(row)
