@@ -274,3 +274,36 @@ def admin_payments(limit:int=Query(100,ge=1,le=250),db:Session=Depends(get_db),u
       left join public.mpesa_transactions mt on mt.payment_intent_id=pi.id
       order by pi.created_at desc limit :limit"""),{"limit":limit}).mappings().all()
     return {"items":[dict(x) for x in rows]}
+
+
+@router.get("/providers/{provider_id}/requests/available")
+def available_service_requests(provider_id:str,limit:int=Query(50,ge=1,le=100),db:Session=Depends(get_db),user=Depends(get_current_user)):
+    provider=db.execute(text("select id,service_key from public.providers where id=:id and owner_id=:uid and active=true"),{"id":provider_id,"uid":user["id"]}).mappings().first()
+    if not provider: raise HTTPException(404,"Active provider profile not found")
+    rows=db.execute(text("""select id,service_key,title,description,metadata,status,created_at
+      from public.service_requests where service_key=:key and provider_id is null and status='pending'
+      order by created_at asc limit :limit"""),{"key":provider["service_key"],"limit":limit}).mappings().all()
+    return {"items":[dict(x) for x in rows]}
+
+@router.post("/providers/{provider_id}/requests/{request_id}/claim")
+def claim_service_request(provider_id:str,request_id:str,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    provider=db.execute(text("select id,service_key from public.providers where id=:id and owner_id=:uid and active=true"),{"id":provider_id,"uid":user["id"]}).mappings().first()
+    if not provider: raise HTTPException(404,"Active provider profile not found")
+    row=db.execute(text("""update public.service_requests set provider_id=:pid,status='accepted',updated_at=now()
+      where id=:rid and service_key=:key and provider_id is null and status='pending'
+      returning id,title,description,status"""),{"pid":provider_id,"rid":request_id,"key":provider["service_key"]}).mappings().first()
+    if not row: raise HTTPException(409,"This request is no longer available")
+    db.commit()
+    return dict(row)
+
+@router.patch("/providers/{provider_id}/requests/{request_id}/status")
+def update_service_request_status(provider_id:str,request_id:str,payload:StatusUpdate,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    provider=db.execute(text("select id from public.providers where id=:id and owner_id=:uid and active=true"),{"id":provider_id,"uid":user["id"]}).mappings().first()
+    if not provider: raise HTTPException(404,"Active provider profile not found")
+    if payload.status not in {"in_progress","completed","cancelled"}: raise HTTPException(422,"Invalid request status")
+    row=db.execute(text("""update public.service_requests set status=:status,updated_at=now()
+      where id=:rid and provider_id=:pid and status in ('accepted','in_progress')
+      returning id,title,status"""),{"status":payload.status,"rid":request_id,"pid":provider_id}).mappings().first()
+    if not row: raise HTTPException(404,"Assigned request not found or transition not allowed")
+    db.commit()
+    return dict(row)
