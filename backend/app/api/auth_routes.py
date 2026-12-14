@@ -189,7 +189,7 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
         except (jwt.PyJWTError, HTTPException):
             pass
     forwarded_proto = request.headers.get("x-forwarded-proto", "")
-    secure_cookie = request.url.scheme == "https" or forwarded_proto.split(",")[0].strip() == "https"
+    secure_cookie = os.getenv("APP_ENV", "development").lower() == "production" or request.url.scheme == "https" or forwarded_proto.split(",")[0].strip() == "https"
     response.delete_cookie(
         SESSION_COOKIE,
         path="/",
