@@ -110,7 +110,7 @@ class PaymentIntentCreate(BaseModel):
 @router.get("/marketplace/listings")
 def marketplace_listings(service_key: str = Query(pattern="^(pfood|pmart|pfix|pstay|pbook|pevents|phome|pwork|plearn|ptravel|phealth)$"), limit: int = Query(40,ge=1,le=100), db: Session=Depends(get_db)):
     rows=db.execute(text("""
-      select l.id,l.service_key,l.title,l.description,l.category,l.price_kes,l.price_unit,l.image_url,p.display_name as provider_name,p.county
+      select l.id,l.service_key,l.title,l.description,l.category,l.price_kes,l.price_unit,l.image_url,l.stock_quantity,p.display_name as provider_name,p.county
       from public.listings l join public.providers p on p.id=l.provider_id
       where l.service_key=:key and l.available=true and p.active=true and (l.stock_quantity is null or l.stock_quantity>0)
       order by l.created_at desc limit :limit

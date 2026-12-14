@@ -273,4 +273,4 @@ def admin_payments(limit:int=Query(100,ge=1,le=250),db:Session=Depends(get_db),u
       from public.payment_intents pi join auth.users u on u.id=pi.user_id
       left join public.mpesa_transactions mt on mt.payment_intent_id=pi.id
       order by pi.created_at desc limit :limit"""),{"limit":limit}).mappings().all()
-    return {"items":[dict(x) for x in rows}
+    return {"items":[dict(x) for x in rows]}
