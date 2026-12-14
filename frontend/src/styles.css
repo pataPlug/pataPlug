@@ -53,3 +53,43 @@ main{max-width:1320px;margin:auto;padding:0 38px}.hero{min-height:485px;display:
 @media(max-width:640px){.module-dashboard{padding:30px 2% 45px;min-height:600px}.module-heading{align-items:flex-start;gap:13px}.module-heading .detail-icon{width:50px;height:50px;border-radius:11px}.module-heading h1{font-size:33px;letter-spacing:-1.6px}.module-heading .detail-copy{font-size:11px}.module-url{gap:8px;padding:10px;flex-wrap:wrap}.module-url>span{width:100%}.module-url strong{font-size:10px}.module-url button{font-size:9px}.module-toolbar{align-items:flex-start;flex-direction:column}.module-toolbar h2{font-size:22px}.module-action-grid{gap:8px}.module-action{min-height:135px;padding:12px}.module-action>strong{font-size:11px}.module-action>span:nth-of-type(2){font-size:9px}.module-directory{padding:15px;margin-top:28px}.directory-heading h2{font-size:18px}.provider-grid{grid-template-columns:1fr}.module-location{font-size:9px}}
 
 .module-action.active{border-color:#8b7df0;background:#f8f7ff;box-shadow:0 0 0 2px #6d5ce812}
+
+
+/* App-like service workspaces shared by every PataPlug module */
+.service-app{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px;margin:0 0 34px;box-shadow:0 12px 40px #28243b08}
+.service-app-top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:20px}
+.service-app-top .eyebrow{margin-bottom:8px}
+.service-app-top h2{font-size:25px;letter-spacing:-.9px;margin:0;color:var(--ink)}
+.service-app-top p{font-size:12px;color:var(--muted);margin:7px 0 0}
+.service-live-tag{display:flex;align-items:center;gap:7px;background:#f4f3f8;border-radius:30px;padding:8px 11px;font-size:10px;font-weight:750;color:#555465}
+.service-live-tag>span{width:7px;height:7px;border-radius:50%;background:#38a879}
+.service-app-layout{display:grid;grid-template-columns:minmax(300px,.88fr) minmax(0,1.12fr);gap:16px}
+.service-booking-panel{border:1px solid var(--line);border-radius:12px;padding:17px;min-width:0}
+.service-mode-row{display:flex;gap:7px;overflow-x:auto;padding-bottom:14px;border-bottom:1px solid var(--line);scrollbar-width:thin}
+.service-mode-row button{white-space:nowrap;border:1px solid var(--line);background:#fff;color:#777684;border-radius:7px;padding:8px 10px;font-size:10px;font-weight:700}
+.service-mode-row button.selected{background:#f1efff;border-color:#dcd6ff;color:var(--violet)}
+.trip-fields{display:flex;flex-direction:column;gap:10px;margin-top:18px}
+.trip-fields label,.service-search-field,.service-date-field{display:flex;flex-direction:column;gap:7px}
+.trip-fields label>span,.service-search-field>span,.service-date-field>span{font-size:9px;letter-spacing:1px;color:#858391;font-weight:800}
+.trip-fields label>div,.service-search-field>div{height:47px;display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;padding:0 12px;color:var(--violet);background:#fff}
+.trip-fields input,.service-search-field input{border:0;outline:0;min-width:0;width:100%;font-size:12px;color:var(--ink);background:transparent}
+.service-search-field{margin-top:18px}
+.service-date-field{margin-top:14px}
+.service-date-field input{height:44px;border:1px solid var(--line);border-radius:8px;padding:0 11px;color:var(--ink);font-size:12px;background:white}
+.service-search-submit{margin-top:16px;width:100%;display:flex;align-items:center;justify-content:center;gap:9px;border:0;border-radius:8px;background:var(--violet);color:#fff;padding:14px;font-size:12px;font-weight:800}
+.service-search-submit svg:last-child{margin-left:auto}
+.service-assurance{display:flex;align-items:center;gap:7px;color:#888795;font-size:9px;line-height:1.5;margin:12px 0 0}
+.service-assurance svg{color:var(--violet);flex-shrink:0}
+.service-map-panel{min-height:300px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#f0f0f4;display:flex;flex-direction:column}
+.map-grid-art{position:relative;flex:1;min-height:245px;overflow:hidden;background-color:#eeeff0;background-image:linear-gradient(25deg,transparent 47%,#fff 48%,#fff 51%,transparent 52%),linear-gradient(115deg,transparent 45%,#fff 46%,#fff 49%,transparent 50%),linear-gradient(0deg,#e5e7e7 1px,transparent 1px),linear-gradient(90deg,#e5e7e7 1px,transparent 1px);background-size:180px 130px,210px 150px,38px 38px,38px 38px}
+.map-road{position:absolute;background:#fff;border:1px solid #e1e3e3;border-radius:30px;transform:rotate(-22deg)}
+.road-one{width:125%;height:17px;top:43%;left:-10%}.road-two{width:95%;height:13px;top:20%;left:17%;transform:rotate(62deg)}.road-three{width:90%;height:12px;top:75%;left:20%;transform:rotate(12deg)}
+.map-block{position:absolute;background:#e1e7df;border:1px solid #d9e1d7;border-radius:7px;width:58px;height:40px}.block-one{top:13%;left:13%}.block-two{right:13%;top:22%;width:76px;height:53px}.block-three{left:20%;bottom:12%;width:80px;height:48px}
+.map-pin-art{position:absolute;left:50%;top:48%;transform:translate(-50%,-50%);width:48px;height:48px;border-radius:50% 50% 50% 8px;transform:translate(-50%,-50%) rotate(-45deg);background:var(--violet);color:#fff;display:grid;place-items:center;box-shadow:0 8px 20px #6d5ce844}
+.map-pin-art svg{transform:rotate(45deg)}
+.map-caption{position:absolute;left:14px;bottom:13px;background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px 10px;display:flex;align-items:center;gap:6px;color:#565565;font-size:10px;font-weight:700;max-width:85%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.map-panel-foot{background:#fff;padding:13px 15px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.map-panel-foot>div{display:flex;flex-direction:column;gap:4px}.map-panel-foot strong{font-size:11px;color:#302f3d}.map-panel-foot span{font-size:9px;color:#858391}
+.map-panel-foot button{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:7px;padding:8px 9px;background:white;color:var(--violet);font-size:9px;font-weight:750;white-space:nowrap}
+@media(max-width:760px){.service-app{padding:15px}.service-app-layout{grid-template-columns:1fr}.service-map-panel{min-height:220px}.map-grid-art{min-height:175px}.service-app-top h2{font-size:21px}}
+@media(max-width:430px){.service-app-top{gap:8px}.service-live-tag{font-size:9px;padding:7px 9px}.service-mode-row button{font-size:9px;padding:8px}.map-panel-foot{align-items:flex-start;flex-direction:column}.map-panel-foot button{width:100%;justify-content:center}}
