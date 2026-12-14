@@ -31,7 +31,13 @@ class Settings(BaseSettings):
  ACCESS_TOKEN_MINUTES:int=10080
  class Config: env_file=".env"
 cfg=Settings()
-engine=create_engine(cfg.DATABASE_URL,pool_pre_ping=True,connect_args={"check_same_thread":False} if cfg.DATABASE_URL.startswith("sqlite") else {})
+# Render may provide postgres:// or postgresql://; use the installed psycopg 3 driver explicitly.
+database_url=cfg.DATABASE_URL
+if database_url.startswith("postgres://"):
+ database_url="postgresql+psycopg://"+database_url[len("postgres://"):]
+elif database_url.startswith("postgresql://"):
+ database_url="postgresql+psycopg://"+database_url[len("postgresql://"):]
+engine=create_engine(database_url,pool_pre_ping=True,connect_args={"check_same_thread":False} if database_url.startswith("sqlite") else {})
 DB=sessionmaker(bind=engine,autoflush=False,autocommit=False)
 class Base(DeclarativeBase): pass
 class User(Base):
