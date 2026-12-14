@@ -186,3 +186,15 @@ main{max-width:1320px;margin:auto;padding:0 38px}.hero{min-height:485px;display:
 
 
 .generic-provider-results{margin-top:16px;padding:15px;border:1px solid #e9e8ef;border-radius:10px;background:#fff}.generic-provider-results .drive-history-heading h2{font-size:15px}.generic-provider-results>p{font-size:10px;color:#777786}.generic-provider-results article{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid #eeeef2}.generic-provider-results article>div{display:flex;flex-direction:column;gap:5px;min-width:0}.generic-provider-results article strong{font-size:11px}.generic-provider-results article small{font-size:9px;color:#777786}.generic-provider-results article button{flex:0 0 auto;border:0;border-radius:7px;background:#6d5ce8;color:white;padding:10px 12px;font-size:10px;font-weight:750}@media(max-width:560px){.generic-provider-results article{align-items:flex-start;flex-direction:column}.generic-provider-results article button{width:100%}}
+
+
+/* Keep the standalone service app scrollable on touch and desktop layouts. */
+.service-fullscreen{height:100vh;height:100dvh;max-height:100vh;max-height:100dvh}
+.service-app-body{min-height:0;overflow:hidden;grid-template-rows:minmax(0,1fr)}
+.service-main{min-height:0;height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.drive-screen,.service-generic-screen{min-height:0}
+@media(max-width:640px){
+ .service-app-body{display:flex;flex:1 1 0%;min-height:0;height:0;flex-direction:column-reverse;overflow:hidden}
+ .service-main{display:block;flex:1 1 0%;min-height:0;height:0;width:100%;overflow-y:auto;overflow-x:hidden;padding-bottom:calc(28px + env(safe-area-inset-bottom));overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+ .service-side-menu{flex:0 0 auto;min-height:58px;padding-bottom:calc(7px + env(safe-area-inset-bottom))}
+}
