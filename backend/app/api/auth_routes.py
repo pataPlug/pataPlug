@@ -91,6 +91,7 @@ def _load_user(db: Session, email: str):
 
 @router.post("/register", status_code=201)
 def register(payload: RegisterInput, request: Request, response: Response, db: Session = Depends(get_db)):
+    session_secret()
     email = str(payload.email).lower().strip()
     existing = _load_user(db, email)
     if existing:
@@ -100,6 +101,7 @@ def register(payload: RegisterInput, request: Request, response: Response, db: S
         text("""
             insert into public.users(id,email,full_name,password_hash,email_verified,active)
             values(gen_random_uuid(),:email,:name,:password_hash,true,true)
+            on conflict do nothing
             returning id,email,full_name,email_verified,active
         """),
         {
@@ -107,7 +109,10 @@ def register(payload: RegisterInput, request: Request, response: Response, db: S
             "name": payload.name.strip(),
             "password_hash": password_hasher.hash(payload.password),
         },
-    ).mappings().one()
+    ).mappings().first()
+    if not user:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="An account with this email already exists. Sign in instead.")
     db.execute(
         text("""
             insert into public.profiles(id,full_name,role)
@@ -124,6 +129,7 @@ def register(payload: RegisterInput, request: Request, response: Response, db: S
 
 @router.post("/login")
 def login(payload: LoginInput, request: Request, response: Response, db: Session = Depends(get_db)):
+    session_secret()
     row = _load_user(db, str(payload.email).lower().strip())
     if not row or not row["active"]:
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
@@ -181,7 +187,7 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
                     {"id": session_id},
                 )
                 db.commit()
-        except jwt.PyJWTError:
+        except (jwt.PyJWTError, HTTPException):
             pass
     forwarded_proto = request.headers.get("x-forwarded-proto", "")
     secure_cookie = request.url.scheme == "https" or forwarded_proto.split(",")[0].strip() == "https"
