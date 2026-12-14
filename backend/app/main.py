@@ -1,37 +1,250 @@
-from fastapi import FastAPI
+from __future__ import annotations
+
+import logging
+import os
+from contextlib import closing
+from typing import Any
+
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-import os
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import Engine
 
-app = FastAPI(title="PataPlug API", version="1.0.0", description="Kenya-first modular services discovery platform")
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+logger = logging.getLogger("pataplug")
 
-origins = os.getenv("CORS_ORIGINS", "*").split(",")
-app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
+app = FastAPI(
+    title="PataPlug API",
+    version="1.1.0",
+    description="Kenya-first modular services discovery platform",
+)
+
+origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "*").split(",") if item.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins or ["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "OPTIONS"],
+    allow_headers=["*"],
+)
 
 MODULES = [
-("PDrive","Transport"),("PFood","Food & restaurants"),("PSend","Parcel delivery"),("PMart","Shopping"),("PPay","Payments"),("PFix","Repairs & maintenance"),("PStay","Accommodation"),("PBook","Appointments"),("PChat","Messages"),("PEvents","Events & tickets"),("PHome","Home services"),("PWork","Jobs & work"),("PLearn","Learning"),("PTravel","Travel"),("PHealth","Healthcare"),("PFinance","Personal finance"),("PInsure","Insurance"),("PTransfer","Money transfers"),("PBills","Utility bills"),("PProperty","Property"),("PMove","Moving & relocation"),("PFurnish","Furniture & interiors"),("PEnergy","Energy & solar"),("PSecure","Security"),("PAuto","Vehicle services"),("PCars","Vehicles marketplace"),("PDriveSchool","Driving schools"),("PInspect","Inspections"),("PBeauty","Beauty & grooming"),("PFitness","Fitness & sports"),("PFamily","Child & family care"),("PCreative","Creative services"),("PCare","Personal care"),("PPet","Pet services"),("PLegal","Legal services"),("PConsult","Business professionals"),("PPrint","Printing & document services"),("PLogistics","Logistics & warehousing"),("PBusiness","Business support"),("PAgro","Agriculture"),("PMachinery","Machinery & equipment hire"),("PWholesale","Wholesale & suppliers"),("PBuild","Construction"),("PCommunity","Community & volunteering"),("PPublic","Public services directory"),("PRecycle","Waste & recycling"),("PFind","Lost & found"),("PCinema","Cinema"),("PMedia","Local media"),("PSports","Sports facilities"),("PExplore","Places & experiences")
+    ("PDrive", "Transport", "Taxis, boda bodas, tuk-tuks, car hire and passenger transport."),
+    ("PFood", "Food & restaurants", "Restaurants, menus and food options."),
+    ("PSend", "Parcel delivery", "Couriers for parcels, documents and local deliveries."),
+    ("PMart", "Shopping", "Shops, products and everyday essentials."),
+    ("PPay", "Payments", "Supported payment services and payment information."),
+    ("PFix", "Repairs & maintenance", "Plumbers, electricians, appliance repair and technicians."),
+    ("PStay", "Accommodation", "Hotels, guest houses, apartments and places to stay."),
+    ("PBook", "Appointments", "Appointment-based services and providers."),
+    ("PChat", "Messages", "Customer and provider conversations."),
+    ("PEvents", "Events & tickets", "Local events, venues and ticket information."),
+    ("PHome", "Home services", "Cleaning, laundry, gardening and home assistance."),
+    ("PWork", "Jobs & work", "Jobs, freelance opportunities and professional work."),
+    ("PLearn", "Learning", "Tutors, courses, training and learning resources."),
+    ("PTravel", "Travel", "Travel operators, destinations and trip services."),
+    ("PHealth", "Healthcare", "Healthcare facilities and health services."),
+    ("PFinance", "Personal finance", "Budgets, expenses and savings tools."),
+    ("PInsure", "Insurance", "Insurance providers and policy information."),
+    ("PTransfer", "Money transfers", "Money transfer and remittance services."),
+    ("PBills", "Utility bills", "Common utility bill information and supported options."),
+    ("PProperty", "Property", "Houses, land, rentals and commercial property."),
+    ("PMove", "Moving & relocation", "Movers, packing, storage and relocation."),
+    ("PFurnish", "Furniture & interiors", "Furniture, décor and interior design."),
+    ("PEnergy", "Energy & solar", "Solar, electrical and backup power providers."),
+    ("PSecure", "Security", "Security providers, alarms and CCTV services."),
+    ("PAuto", "Vehicle services", "Mechanics, car wash, tyres and roadside help."),
+    ("PCars", "Vehicles marketplace", "Cars, motorcycles, commercial vehicles and parts."),
+    ("PDriveSchool", "Driving schools", "Driving schools, instructors and lessons."),
+    ("PInspect", "Inspections", "Vehicle, property and equipment inspections."),
+    ("PBeauty", "Beauty & grooming", "Salons, barbers, nail studios, makeup and spas."),
+    ("PFitness", "Fitness & sports", "Gyms, trainers, sports facilities and fitness classes."),
+    ("PFamily", "Child & family care", "Childcare, daycare and family support."),
+    ("PCreative", "Creative services", "Photographers, videographers and designers."),
+    ("PCare", "Personal care", "Laundry, dry cleaning, shoe cleaning and tailoring."),
+    ("PPet", "Pet services", "Veterinary, grooming, boarding and pet care."),
+    ("PLegal", "Legal services", "Legal professionals and consultation information."),
+    ("PConsult", "Business professionals", "Accountants, tax advisers, auditors and consultants."),
+    ("PPrint", "Printing & document services", "Printing, photocopying, scanning and typing."),
+    ("PLogistics", "Logistics & warehousing", "Warehousing, fulfilment, bulk transport and distribution."),
+    ("PBusiness", "Business support", "Administration and business support."),
+    ("PAgro", "Agriculture", "Farmers, produce, agricultural equipment and advice."),
+    ("PMachinery", "Machinery & equipment hire", "Construction, farming, tool and generator rentals."),
+    ("PWholesale", "Wholesale & suppliers", "Bulk suppliers, distributors and business supplies."),
+    ("PBuild", "Construction", "Building materials, contractors, architects and engineers."),
+    ("PCommunity", "Community & volunteering", "Volunteering, charity and community initiatives."),
+    ("PPublic", "Public services directory", "Public service information and official sources."),
+    ("PRecycle", "Waste & recycling", "Waste collection, recycling and scrap collection."),
+    ("PFind", "Lost & found", "Lost and found items in local communities."),
+    ("PCinema", "Cinema", "Cinemas, film schedules and ticket information."),
+    ("PMedia", "Local media", "Local creators, podcasts, publications and media."),
+    ("PSports", "Sports facilities", "Pitches, courts, coaches and recreation facilities."),
+    ("PExplore", "Places & experiences", "Attractions, cultural experiences and guided activities."),
+    ("PAgro", "Agriculture", "Farmers, produce, agricultural equipment and advice."),
 ]
 
 class HealthResponse(BaseModel):
     status: str
     service: str
     version: str
+    database: str
 
-@app.get("/api/health", response_model=HealthResponse)
-def health():
-    return HealthResponse(status="ok", service="PataPlug API", version="1.0.0")
+def database_url() -> str | None:
+    value = os.getenv("DATABASE_URL", "").strip()
+    if not value:
+        return None
+    if value.startswith("postgres://"):
+        value = "postgresql://" + value[len("postgres://"):]
+    if value.startswith("postgresql://"):
+        value = value.replace("postgresql://", "postgresql+psycopg://", 1)
+    return value
 
-@app.get("/api/services")
-def list_services():
-    return {"count": len(MODULES), "items": [{"code": code, "name": name, "availability": "directory_ready"} for code, name in MODULES]}
+def initialize_database(engine: Engine) -> None:
+    statements = [
+        "CREATE EXTENSION IF NOT EXISTS pgcrypto",
+        """CREATE TABLE IF NOT EXISTS service_categories (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            code VARCHAR(40) NOT NULL UNIQUE,
+            name VARCHAR(120) NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            is_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )""",
+        """CREATE TABLE IF NOT EXISTS public_business_listings (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            display_name VARCHAR(180) NOT NULL,
+            description TEXT NOT NULL DEFAULT '',
+            category_code VARCHAR(40) NOT NULL REFERENCES service_categories(code),
+            county VARCHAR(100),
+            town VARCHAR(120),
+            address TEXT,
+            latitude DOUBLE PRECISION,
+            longitude DOUBLE PRECISION,
+            contact_phone VARCHAR(40),
+            public_status VARCHAR(24) NOT NULL DEFAULT 'pending',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_public_business_category ON public_business_listings(category_code)",
+        "CREATE INDEX IF NOT EXISTS idx_public_business_area ON public_business_listings(county, town)",
+    ]
+    with engine.begin() as connection:
+        for statement in statements:
+            connection.execute(text(statement))
+        for code, name, description in MODULES:
+            connection.execute(
+                text("""INSERT INTO service_categories (code, name, description)
+                        VALUES (:code, :name, :description)
+                        ON CONFLICT (code) DO UPDATE
+                        SET name = EXCLUDED.name, description = EXCLUDED.description"""),
+                {"code": code, "name": name, "description": description},
+            )
 
-@app.get("/api/services/{code}")
-def get_service(code: str):
-    for module_code, name in MODULES:
-        if module_code.lower() == code.lower():
-            return {"code": module_code, "name": name, "availability": "directory_ready", "message": "Provider listings appear as businesses join PataPlug."}
-    return {"detail": "Service category not found"}
+@app.on_event("startup")
+def startup() -> None:
+    url = database_url()
+    app.state.engine = None
+    app.state.database_error = None
+    if not url:
+        logger.warning("DATABASE_URL is not configured; API is running in catalogue-only mode")
+        return
+    try:
+        engine = create_engine(url, pool_pre_ping=True, pool_recycle=300)
+        initialize_database(engine)
+        app.state.engine = engine
+        logger.info("PostgreSQL connected and PataPlug catalogue initialized")
+    except Exception as exc:
+        app.state.database_error = str(exc)
+        logger.exception("PostgreSQL initialization failed; API remains available for catalogue reads")
+
+@app.on_event("shutdown")
+def shutdown() -> None:
+    engine = getattr(app.state, "engine", None)
+    if engine is not None:
+        engine.dispose()
 
 @app.get("/")
-def root():
+def root() -> dict[str, str]:
     return {"name": "PataPlug API", "status": "running", "docs": "/docs"}
+
+@app.get("/api/health", response_model=HealthResponse)
+def health() -> HealthResponse:
+    engine = getattr(app.state, "engine", None)
+    if engine is None:
+        db_state = "not_configured" if not os.getenv("DATABASE_URL") else "unavailable"
+    else:
+        try:
+            with engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+            db_state = "connected"
+        except Exception:
+            db_state = "unavailable"
+    return HealthResponse(
+        status="ok" if db_state in ("connected", "not_configured") else "degraded",
+        service="PataPlug API",
+        version="1.1.0",
+        database=db_state,
+    )
+
+@app.get("/api/services")
+def list_services() -> dict[str, Any]:
+    engine = getattr(app.state, "engine", None)
+    if engine is not None:
+        try:
+            with engine.connect() as connection:
+                rows = connection.execute(
+                    text("SELECT code, name, description FROM service_categories WHERE is_enabled = TRUE ORDER BY name")
+                ).mappings().all()
+            return {"count": len(rows), "items": [dict(row) | {"availability": "directory_ready"} for row in rows]}
+        except Exception:
+            logger.exception("Could not read service catalogue from PostgreSQL; using built-in catalogue")
+    return {
+        "count": len(MODULES),
+        "items": [{"code": code, "name": name, "description": description, "availability": "directory_ready"} for code, name, description in MODULES],
+    }
+
+@app.get("/api/services/{code}")
+def get_service(code: str) -> dict[str, str]:
+    for module_code, name, description in MODULES:
+        if module_code.lower() == code.lower():
+            return {"code": module_code, "name": name, "description": description, "availability": "directory_ready"}
+    raise HTTPException(status_code=404, detail="Service category not found")
+
+@app.get("/api/businesses")
+def list_businesses(
+    q: str | None = Query(default=None, max_length=120),
+    category: str | None = Query(default=None, max_length=40),
+    county: str | None = Query(default=None, max_length=100),
+    town: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=30, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> dict[str, Any]:
+    engine = getattr(app.state, "engine", None)
+    if engine is None:
+        if getattr(app.state, "database_error", None):
+            raise HTTPException(status_code=503, detail="Business directory is temporarily unavailable")
+        return {"count": 0, "items": [], "message": "Business listings are not connected yet."}
+    filters = ["public_status = 'published'"]
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
+    for key, value in (("category_code", category), ("county", county), ("town", town)):
+        if value:
+            filters.append(f"LOWER({key}) = LOWER(:{key})")
+            params[key] = value.strip()
+    if q and q.strip():
+        filters.append("(display_name ILIKE :q OR description ILIKE :q OR COALESCE(address, '') ILIKE :q)")
+        params["q"] = f"%{q.strip()}%"
+    where = " AND ".join(filters)
+    try:
+        with engine.connect() as connection:
+            total = connection.execute(text(f"SELECT COUNT(*) FROM public_business_listings WHERE {where}"), params).scalar_one()
+            rows = connection.execute(
+                text(f"""SELECT id::text AS id, display_name, description, category_code,
+                                county, town, address, latitude, longitude, contact_phone
+                         FROM public_business_listings WHERE {where}
+                         ORDER BY display_name LIMIT :limit OFFSET :offset"""),
+                params,
+            ).mappings().all()
+        return {"count": total, "items": [dict(row) for row in rows]}
+    except Exception as exc:
+        logger.exception("Business directory query failed")
+        raise HTTPException(status_code=503, detail="Business directory is temporarily unavailable") from exc
