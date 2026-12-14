@@ -23,7 +23,7 @@ services:
       - key: APP_PUBLIC_URL
         value: https://pataplug.onrender.com
       - key: MPESA_ENV
-        value: production
+        sync: false
       - key: MPESA_CONSUMER_KEY
         sync: false
       - key: MPESA_CONSUMER_SECRET
@@ -33,7 +33,7 @@ services:
       - key: MPESA_PASSKEY
         sync: false
       - key: MPESA_CALLBACK_URL
-        sync: false
+        value: https://pataplug-api.onrender.com/api/v1/ppay/mpesa/callback
   - type: web
     name: pataplug-web
     runtime: static
