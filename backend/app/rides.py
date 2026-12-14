@@ -360,6 +360,8 @@ def accept_ride(ride_id: int, user: User = Depends(roles("driver")), db: Session
     profile = db.query(DriverProfile).filter_by(user_id=user.id).first()
     if not profile or profile.verification_status != "approved" or not profile.is_online:
         raise HTTPException(403, "Your approved driver account must be online")
+    if not profile.location_updated_at or profile.location_updated_at < datetime.now(timezone.utc) - timedelta(minutes=2):
+        raise HTTPException(409, "Your location is stale. Refresh your GPS before accepting a ride.")
     ride = db.query(Ride).filter_by(id=ride_id).with_for_update().first()
     if not ride or ride.status != "requested" or ride.driver_id is not None:
         raise HTTPException(409, "This ride is no longer available")
