@@ -17,6 +17,28 @@ create table if not exists public.users (
     updated_at timestamptz not null default now()
 );
 
+-- The original platform migrations define profiles, but some deployed
+-- databases were created without applying those migrations. Create the
+-- expected profile table here before the legacy-user copy joins it. Existing
+-- profile tables and their data are left intact.
+create table if not exists public.profiles (
+    id uuid primary key references public.users(id) on delete cascade,
+    full_name text not null default '',
+    phone text,
+    role text not null default 'customer',
+    avatar_url text,
+    county text,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+);
+alter table public.profiles add column if not exists full_name text not null default '';
+alter table public.profiles add column if not exists role text not null default 'customer';
+alter table public.profiles add column if not exists phone text;
+alter table public.profiles add column if not exists avatar_url text;
+alter table public.profiles add column if not exists county text;
+alter table public.profiles add column if not exists created_at timestamptz not null default now();
+alter table public.profiles add column if not exists updated_at timestamptz not null default now();
+
 -- Preserve existing Supabase UUIDs, confirmed-email state, profile names and
 -- bcrypt password hashes. The API upgrades a legacy bcrypt hash to Argon2
 -- after the account's next successful sign-in.
@@ -43,7 +65,18 @@ begin
                 email_verified=public.users.email_verified or excluded.email_verified
         $copy$;
     end if;
-end $$;
+end $;
+
+-- Ensure every migrated account has a profile row. Existing profile roles and
+-- other profile fields are preserved; only an empty name is backfilled.
+insert into public.profiles(id,full_name,role)
+select u.id,u.full_name,'customer'
+from public.users u
+on conflict(id) do update
+set full_name=case
+    when coalesce(public.profiles.full_name,'')='' then excluded.full_name
+    else public.profiles.full_name
+end;
 
 create unique index if not exists users_email_lower_unique on public.users(lower(email));
 create index if not exists users_created_at_idx on public.users(created_at desc);
@@ -102,18 +135,6 @@ create index if not exists user_sessions_revoked_idx on public.user_sessions(rev
 alter table public.users enable row level security;
 alter table public.user_sessions enable row level security;
 
--- Remove policies based on auth.uid(). Direct client access remains denied by
--- RLS (no anon/authenticated policies); trusted API access uses DATABASE_URL.
-do $$
-declare
-    policy_row record;
-begin
-    for policy_row in
-        select schemaname, tablename, policyname
-        from pg_policies
-        where schemaname='public'
-    loop
-        execute format('drop policy if exists %I on %I.%I',
-                       policy_row.policyname,policy_row.schemaname,policy_row.tablename);
-    end loop;
-end $$;
+-- Keep existing service and ownership policies untouched. The new
+-- authentication tables intentionally have no client-facing policies; the
+-- trusted API accesses them through DATABASE_URL.
