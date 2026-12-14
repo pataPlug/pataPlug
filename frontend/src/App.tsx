@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, MapPin, Menu, X, ArrowUpRight, SlidersHorizontal, ChevronDown, Compass, BriefcaseBusiness, Layers3, List, LocateFixed, ShieldCheck, CarFront, Utensils, Package, ShoppingBag, Wrench, BedDouble, CalendarDays, GraduationCap, Stethoscope, House, Dumbbell, PawPrint, Scale, Printer, Recycle, Ticket, Plane, Zap, Truck, Building2, Landmark, ArrowLeft, Phone, Star } from "lucide-react";
+import { Search, MapPin, Menu, X, ArrowUpRight, SlidersHorizontal, ChevronDown, Compass, BriefcaseBusiness, Layers3, List, LocateFixed, ShieldCheck, CarFront, Utensils, Package, ShoppingBag, Wrench, BedDouble, CalendarDays, GraduationCap, Stethoscope, House, Dumbbell, PawPrint, Scale, Printer, Recycle, Ticket, Plane, Zap, Truck, Building2, Landmark, ArrowLeft, Phone, Star, UserRound, History } from "lucide-react";
 import { services, type Service } from "./services";
 import AuthPage from "./Auth";
 
