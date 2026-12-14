@@ -119,7 +119,7 @@ class RideStatus(BaseModel):
 
 
 VALID_VEHICLES = {"boda", "tuk_tuk", "car", "van"}
-# Configurable in Render using RIDE_FARES_JSON if the operator wants to tune prices.
+# Operator-maintained defaults: review and tune these rates before public launch.
 DEFAULT_FARES = {
     "boda": {"base": 50, "per_km": 25, "minimum": 80},
     "tuk_tuk": {"base": 80, "per_km": 35, "minimum": 120},
