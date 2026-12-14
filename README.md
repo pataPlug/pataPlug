@@ -48,6 +48,7 @@ Run the migrations in order in the Supabase SQL editor:
 
 1. `supabase/migrations/0001_initial.sql`
 2. `supabase/migrations/0002_full_mvp.sql`
+3. `supabase/migrations/0003_ride_hailing.sql`
 
 The second migration adds user/listing map fields, provider profiles, message read receipts and verified review records. The API creates its Daraja payment tables on startup. Do not skip migrations on an existing database.
 
@@ -92,6 +93,10 @@ Do not expose admin registration publicly.
 - `/api/listings`, `/api/listings/mine`, `/api/listings/{id}/reviews`
 - `/api/providers/{id}`, `/api/provider/profile`
 - `/api/orders`, `/api/bookings`
+- `/api/rides`, `/api/rides/estimate`, `/api/rides/mine`
+- `/api/rides/drivers/register`, `/api/rides/drivers/apply`, `/api/rides/drivers/availability`, `/api/rides/drivers/location`, `/api/rides/available`
+- `/api/rides/{id}/accept`, `/api/rides/{id}/status`, `/api/rides/{id}/cash-collected`
+- `/api/rides/admin/drivers`, `/api/rides/admin/drivers/{user_id}/verification`
 - `/api/messages`, `/api/messages/{peer_id}`
 - `/api/reviews`
 - `/api/admin/overview`, `/api/admin/users`, `/api/admin/listings`, `/api/admin/orders`, `/api/admin/payments`
@@ -120,3 +125,29 @@ Set environment variables before running either service.
 Payment requests are not treated as paid until the relevant Safaricom callback confirms them. B2C submissions remain pending until Safaricom sends a result or timeout callback. C2B confirmations are recorded idempotently by transaction receipt. Before accepting live customer funds, run end-to-end sandbox and then low-value production tests for STK, C2B and B2C; verify the shortcode, command IDs, callback URLs, Daraja permissions, account references, reconciliation and refunds/chargeback procedures with Safaricom. A successful API response to a payout request is not proof the recipient received funds.
 
 The repository includes the core MVP workflows, but production readiness also depends on applying the database migrations, configuring the correct Render environment values, testing the live deployment and payment callbacks, setting up monitoring/backups, and completing legal/privacy/support processes.
+
+
+## Ride-hailing and driver onboarding
+
+PataPlug includes a separate ride-hailing workflow at `/rides` and a driver workspace at `/driver`.
+
+### Passenger flow
+- Create/sign in to a PataPlug customer account.
+- Set pickup using browser GPS or search for a Kenyan place/landmark.
+- Search for a destination and select a vehicle: boda boda, tuk-tuk, car or van.
+- View a distance-based fare estimate and request the ride.
+- Nearby approved drivers using the matching vehicle category can see the request and accept it.
+- Follow ride status updates (requested, accepted, arriving, in progress, completed or cancelled), view assigned driver/vehicle details and call the driver.
+
+### Driver flow
+- Register with contact details, vehicle details, registration plate, county and driving-licence number, or apply using an existing customer account.
+- New applications are pending by default. Drivers cannot go online or accept trips until an administrator approves them.
+- Approved drivers share browser GPS while online, receive nearby matching ride requests, accept one active trip at a time and update trip progress.
+- The driver workspace includes trip completion and explicit cash-collection confirmation.
+
+### Admin and launch requirements
+- Sign in as an administrator and open `/driver` to review driver applications and approve/reject them.
+- Ride fare estimates use code defaults by vehicle type and straight-line GPS distance. They are estimates, not guaranteed road-route quotes; tune fare rules and validate them with local drivers before launch.
+- Cash is the enabled ride payment method. The existing M-Pesa checkout is wired to marketplace orders, not ride records; do not advertise ride M-Pesa as available until a ride-specific STK/callback and reconciliation flow has been implemented and tested.
+- Browser GPS requires HTTPS and explicit user permission. Driver availability and ride matching require location permission.
+- Before public launch, test the full customer/driver/admin lifecycle using separate test accounts, verify the driver approval process, validate fare settings, add support/escalation procedures and complete applicable transport, insurance, safety, privacy and regulatory checks.
