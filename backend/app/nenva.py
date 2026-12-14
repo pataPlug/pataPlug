@@ -9,6 +9,7 @@ from sqlalchemy import String, Text, DateTime, ForeignKey, Integer
 from sqlalchemy.orm import Mapped, mapped_column, Session
 
 from .main import Base, User, Listing, Booking, Order, Message, me, session
+from .rides import Ride, VALID_VEHICLES, fare_for, haversine_km
 
 router = APIRouter(prefix="/api/assistant", tags=["Nenva AI"])
 
@@ -79,7 +80,10 @@ def _system_prompt(user, memory):
         "The signed-in user's identity and permissions are enforced by the server. The current user is "
         f"{user.name} (role: {user.role}). Currency is KSh. Current date/time is {datetime.now(timezone.utc).isoformat()}. "
         "You may search public active listings and read only this user's own activity. For bookings, "
-        "orders and sending messages, prepare an action and ask the user to approve it in the interface. "
+        "orders, rides and sending messages, prepare an action and ask the user to approve it in the interface. "
+        "For ride requests, collect pickup and destination, use geocode_place for both locations, confirm the vehicle category, "
+        "then prepare_ride. Cash is the only enabled ride payment method. Never claim a ride is booked until the user approves "
+        "and the server creates it. "
         "Never claim an action is complete until its execution result confirms success. Never initiate "
         "payments, ask for an M-Pesa PIN, change account permissions, or disclose another user's private data. "
         "If details are missing, ask one concise question. For bookings use an ISO-8601 date/time with timezone. "
@@ -91,6 +95,8 @@ def _system_prompt(user, memory):
 TOOLS = [
  {"type":"function","function":{"name":"search_listings","description":"Search active PataPlug services and products. Use for finding providers, services, products, price comparisons and nearby search by town/area. Coordinates are optional and only use them if the user supplied them in chat.","parameters":{"type":"object","properties":{"query":{"type":"string"},"category":{"type":"string"},"kind":{"type":"string","enum":["service","product",""]},"location":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":12}},"required":[]}}},
  {"type":"function","function":{"name":"my_activity","description":"Read the signed-in user's own recent orders and bookings only.","parameters":{"type":"object","properties":{"kind":{"type":"string","enum":["orders","bookings","both"]}},"required":[]}}},
+ {"type":"function","function":{"name":"geocode_place","description":"Find coordinates for a Kenyan pickup or destination place name. Use this before preparing a ride if the user has given place names but not GPS coordinates.","parameters":{"type":"object","properties":{"query":{"type":"string","description":"Place, landmark, town or address in Kenya"}},"required":["query"]}}},
+ {"type":"function","function":{"name":"prepare_ride","description":"Prepare a cash ride request for user review and approval. Requires pickup and destination addresses with coordinates, plus a vehicle type. Do not execute it.","parameters":{"type":"object","properties":{"pickup_address":{"type":"string"},"pickup_latitude":{"type":"number"},"pickup_longitude":{"type":"number"},"destination_address":{"type":"string"},"destination_latitude":{"type":"number"},"destination_longitude":{"type":"number"},"vehicle_type":{"type":"string","enum":["boda","tuk_tuk","car","van"]},"customer_note":{"type":"string"}},"required":["pickup_address","pickup_latitude","pickup_longitude","destination_address","destination_latitude","destination_longitude","vehicle_type"]}}},
  {"type":"function","function":{"name":"prepare_booking","description":"Prepare a booking request for the user to review and approve. Do not execute it yet. Requires listing_id and scheduled_for ISO date-time.","parameters":{"type":"object","properties":{"listing_id":{"type":"integer"},"scheduled_for":{"type":"string"},"notes":{"type":"string"}},"required":["listing_id","scheduled_for"]}}},
  {"type":"function","function":{"name":"prepare_order","description":"Prepare an order for the user to review and approve. Payment is NOT taken by this action.","parameters":{"type":"object","properties":{"listing_id":{"type":"integer"},"quantity":{"type":"integer","minimum":1,"maximum":100},"notes":{"type":"string"}},"required":["listing_id"]}}},
  {"type":"function","function":{"name":"prepare_message","description":"Prepare a message to a PataPlug provider/customer for user approval. Do not send yet.","parameters":{"type":"object","properties":{"recipient_id":{"type":"integer"},"body":{"type":"string"}},"required":["recipient_id","body"]}}}
@@ -124,10 +130,48 @@ def _run_tool(name, args, user, conversation, db):
             rows = db.query(Booking).filter((Booking.customer_id==user.id)|(Booking.provider_id==user.id)).order_by(Booking.scheduled_for.desc()).limit(20).all()
             result["bookings"]=[{"id":x.id,"listing":db.get(Listing,x.listing_id).title if db.get(Listing,x.listing_id) else "Listing",
               "status":x.status,"scheduled_for":x.scheduled_for.isoformat(),"customer":x.customer_id==user.id} for x in rows]
+        if kind in ("rides","both"):
+            rows = db.query(Ride).filter((Ride.customer_id==user.id)|(Ride.driver_id==user.id)).order_by(Ride.requested_at.desc()).limit(20).all()
+            result["rides"]=[{"id":x.id,"pickup":x.pickup_address,"destination":x.destination_address,
+              "status":x.status,"vehicle_type":x.vehicle_type,"estimated_fare_ksh":float(x.estimated_fare),
+              "payment_status":x.payment_status,"customer":x.customer_id==user.id} for x in rows]
         return result
-    if name in ("prepare_booking","prepare_order","prepare_message"):
+    if name == "geocode_place":
+        query = str(args.get("query") or "").strip()
+        if not query: return {"error":"Provide a place name or address."}
+        try:
+            response = httpx.get("https://photon.komoot.io/api/", params={"q": query + ", Kenya", "limit": 1}, timeout=8.0)
+            response.raise_for_status()
+            feature = (response.json().get("features") or [None])[0]
+            if not feature: return {"error":"Could not find that place in Kenya. Ask the user for a nearby landmark or more specific location."}
+            longitude, latitude = feature["geometry"]["coordinates"]
+            props = feature.get("properties") or {}
+            return {"place":", ".join(str(props[k]) for k in ("name","street","city","state") if props.get(k)),
+                    "latitude":latitude,"longitude":longitude}
+        except Exception:
+            return {"error":"Location search is temporarily unavailable. Ask the user to set the pickup or destination on the ride booking screen."}
+    if name in ("prepare_booking","prepare_order","prepare_message","prepare_ride"):
         payload = dict(args)
-        if name == "prepare_booking":
+        if name == "prepare_ride":
+            if user.role == "driver": return {"error":"Driver accounts cannot request passenger rides."}
+            vehicle = str(payload.get("vehicle_type") or "")
+            if vehicle not in VALID_VEHICLES: return {"error":"Choose boda, tuk-tuk, car or van."}
+            pickup = str(payload.get("pickup_address") or "").strip()
+            destination = str(payload.get("destination_address") or "").strip()
+            if not pickup or not destination: return {"error":"Both pickup and destination are required."}
+            try:
+                lat1=float(payload["pickup_latitude"]); lon1=float(payload["pickup_longitude"])
+                lat2=float(payload["destination_latitude"]); lon2=float(payload["destination_longitude"])
+                if not (-90<=lat1<=90 and -90<=lat2<=90 and -180<=lon1<=180 and -180<=lon2<=180):
+                    return {"error":"Invalid pickup or destination coordinates."}
+                distance=haversine_km(lat1,lon1,lat2,lon2)
+                if distance<0.05 or distance>300: return {"error":"Choose a valid destination within 300 km."}
+            except Exception: return {"error":"Valid pickup and destination coordinates are required."}
+            payload.update({"pickup_address":pickup,"destination_address":destination,"vehicle_type":vehicle,
+                            "distance_km":round(distance,2),"estimated_fare_ksh":fare_for(distance,vehicle),
+                            "payment_method":"cash","customer_note":str(payload.get("customer_note") or "")[:1000]})
+            action_type="create_ride"
+        elif name == "prepare_booking":
             listing = db.get(Listing, int(payload["listing_id"]))
             if not listing or not listing.active or listing.kind != "service" or listing.owner_id == user.id:
                 return {"error":"That service is unavailable or cannot be booked by this account."}
@@ -258,6 +302,19 @@ def execute_action(action_id:int,user:User=Depends(me),db:Session=Depends(sessio
         if not total.is_integer(): raise HTTPException(409,"Order total is not eligible for M-Pesa checkout.")
         item=Order(customer_id=user.id,provider_id=listing.owner_id,listing_id=listing.id,quantity=qty,total=total,notes=str(p.get("notes",""))[:4000])
         db.add(item); db.flush(); result={"order_id":item.id,"status":item.status,"payment_status":item.payment_status,"total_ksh":total,"listing":listing.title,"next_step":"Open Orders in PataPlug to pay with M-Pesa."}
+    elif action.action_type=="create_ride":
+        if user.role == "driver": raise HTTPException(403,"Driver accounts cannot request passenger rides.")
+        distance=float(p["distance_km"])
+        item=Ride(customer_id=user.id,vehicle_type=p["vehicle_type"],pickup_address=p["pickup_address"],
+            pickup_latitude=float(p["pickup_latitude"]),pickup_longitude=float(p["pickup_longitude"]),
+            destination_address=p["destination_address"],destination_latitude=float(p["destination_latitude"]),
+            destination_longitude=float(p["destination_longitude"]),distance_km=distance,
+            estimated_fare=float(p["estimated_fare_ksh"]),payment_method="cash",
+            customer_note=str(p.get("customer_note",""))[:1000])
+        db.add(item); db.flush()
+        result={"ride_id":item.id,"status":item.status,"vehicle_type":item.vehicle_type,
+                "distance_km":round(distance,2),"estimated_fare_ksh":float(item.estimated_fare),
+                "payment_method":"cash","next_step":"PataPlug is matching your request with nearby approved drivers. Open My trips to follow updates."}
     elif action.action_type=="send_message":
         recipient=db.get(User,int(p["recipient_id"]))
         if not recipient or not recipient.active or recipient.id==user.id: raise HTTPException(409,"Recipient is no longer available.")
