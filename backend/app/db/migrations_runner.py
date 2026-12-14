@@ -38,7 +38,10 @@ def run_startup_migrations() -> None:
 
         # psycopg accepts a multi-statement SQL script when no bind parameters
         # are supplied. Keep the migration and its ledger insert atomic.
-        connection.exec_driver_sql(sql_script)
+        # SQLAlchemy uses psycopg's pyformat paramstyle even for raw SQL.
+        # Escape percent signs so PostgreSQL format() placeholders such as %I
+        # and %s inside DO blocks reach PostgreSQL unchanged.
+        connection.exec_driver_sql(sql_script.replace("%", "%%"))
         connection.execute(
             text("insert into public.pataplug_schema_migrations(version) values (:version)"),
             {"version": MIGRATION_VERSION},
