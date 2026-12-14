@@ -60,7 +60,18 @@ const actionSets: Record<string,string[]> = {
 };
 const getServiceFromPath=()=>{const match=window.location.pathname.match(/^\/services\/([a-z0-9-]+)\/?$/i);return match?services.find(s=>s.code.toLowerCase()===match[1].toLowerCase())||null:null;};
 function App(){
- const [account,setAccount]=useState<any>(null); const [accountChecked,setAccountChecked]=useState(false);\n useEffect(()=>{const token=sessionStorage.getItem("pataplug_user_token");if(!token){setAccountChecked(true);return;}const base=((import.meta as any).env.VITE_API_BASE_URL||"https://pataplug-api.onrender.com").replace(/\\/$/,"");fetch(base+"/api/auth/me",{headers:{Authorization:"Bearer "+token}}).then(r=>r.ok?r.json():Promise.reject()).then(data=>setAccount(data.user||data)).catch(()=>{sessionStorage.removeItem("pataplug_user_token");setAccount(null);}).finally(()=>setAccountChecked(true));},[]);\n const signOut=()=>{sessionStorage.removeItem("pataplug_user_token");setAccount(null);window.location.assign("/");};\n const [query,setQuery]=useState(""); const [category,setCategory]=useState("All services"); const [location,setLocation]=useState("Choose your location"); const [locationOpen,setLocationOpen]=useState(false); const [view,setView]=useState<"grid"|"list">("grid"); const [selected,setSelected]=useState<Service|null>(getServiceFromPath); const [mobileMenu,setMobileMenu]=useState(false); const [apiBusinesses,setApiBusinesses]=useState<any[]>([]); const [loadingBusinesses,setLoadingBusinesses]=useState(false); const [activeAction,setActiveAction]=useState(""); const [serviceSearch,setServiceSearch]=useState(""); const [origin,setOrigin]=useState(""); const [destination,setDestination]=useState(""); const [serviceDate,setServiceDate]=useState(""); const [pickupCoords,setPickupCoords]=useState<{lat:number;lon:number}|null>(null); const [nearbyDrivers,setNearbyDrivers]=useState<any[]>([]); const [rideSearchState,setRideSearchState]=useState("idle"); const [rideClass,setRideClass]=useState("All rides");
+ const [account,setAccount]=useState<any>(null); const [accountChecked,setAccountChecked]=useState(false);
+ useEffect(()=>{
+  const token=sessionStorage.getItem("pataplug_user_token");
+  if(!token){setAccountChecked(true);return;}
+  const base=((import.meta as any).env.VITE_API_BASE_URL||"https://pataplug-api.onrender.com").replace(/\/$/,"");
+  fetch(base+"/api/auth/me",{headers:{Authorization:"Bearer "+token}})
+   .then(r=>r.ok?r.json():Promise.reject())
+   .then(data=>setAccount(data.user||data))
+   .catch(()=>{sessionStorage.removeItem("pataplug_user_token");setAccount(null);})
+   .finally(()=>setAccountChecked(true));
+ },[]);
+ const signOut=()=>{sessionStorage.removeItem("pataplug_user_token");setAccount(null);window.location.assign("/");};
  const visibleBusinesses=useMemo(()=>apiBusinesses.filter(b=>!activeAction||[b.display_name,b.description,b.category_code,b.address,b.town].join(" ").toLowerCase().includes(activeAction.toLowerCase().split(" ")[0])),[apiBusinesses,activeAction]);
  const filtered=useMemo(()=>services.filter(s=>(category==="All services"||s.category===category)&&[s.name,s.code,s.description,s.category,...s.keywords].join(" ").toLowerCase().includes(query.toLowerCase())),[query,category]);
  const IconFor=({index}:{index:number})=>{const Icon=icons[index]||Compass;return <Icon size={21} strokeWidth={2.1}/>};
