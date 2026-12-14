@@ -1,0 +1,1 @@
+const API=(import.meta.env.VITE_API_URL||"http://localhost:8000/api/v1").replace(/\/$/,"");export async function request(path,options={}){const r=await fetch(API+path,{...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});const d=r.status===204?null:await r.json().catch(()=>null);if(!r.ok)throw new Error(d?.detail||"Request failed");return d;}

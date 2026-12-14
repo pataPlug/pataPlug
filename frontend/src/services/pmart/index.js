@@ -1,0 +1,1 @@
+import{request}from"../../lib/http.js";export const pmartApi={list:()=>request("/pmart"),create:payload=>request("/pmart",{method:"POST",body:JSON.stringify(payload)})};

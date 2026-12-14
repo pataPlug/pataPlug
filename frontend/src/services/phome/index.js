@@ -1,0 +1,1 @@
+import{request}from"../../lib/http.js";export const phomeApi={list:()=>request("/phome"),create:payload=>request("/phome",{method:"POST",body:JSON.stringify(payload)})};

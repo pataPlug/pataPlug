@@ -1,0 +1,1 @@
+import{request}from"../../lib/http.js";export const pdriveApi={list:()=>request("/pdrive"),create:payload=>request("/pdrive",{method:"POST",body:JSON.stringify(payload)})};

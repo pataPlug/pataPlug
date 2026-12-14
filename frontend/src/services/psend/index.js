@@ -1,0 +1,1 @@
+import{request}from"../../lib/http.js";export const psendApi={list:()=>request("/psend"),create:payload=>request("/psend",{method:"POST",body:JSON.stringify(payload)})};

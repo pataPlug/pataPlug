@@ -1,0 +1,1 @@
+import{request}from"../../lib/http.js";export const peventsApi={list:()=>request("/pevents"),create:payload=>request("/pevents",{method:"POST",body:JSON.stringify(payload)})};

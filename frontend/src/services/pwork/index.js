@@ -1,0 +1,1 @@
+import{request}from"../../lib/http.js";export const pworkApi={list:()=>request("/pwork"),create:payload=>request("/pwork",{method:"POST",body:JSON.stringify(payload)})};
