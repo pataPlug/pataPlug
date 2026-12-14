@@ -89,3 +89,86 @@ def queue_nenva_task(payload: NenvaTaskCreate, db: Session=Depends(get_db), user
 def list_nenva_tasks(db: Session=Depends(get_db), user=Depends(get_current_user)):
     rows=db.execute(text("select id,prompt,status,result,created_at from public.nenva_tasks where user_id=:uid order by created_at desc limit 50"),{"uid":user_id(user)}).mappings().all()
     return {"items":[dict(x) for x in rows]}
+
+
+class CartLine(BaseModel):
+    listing_id: UUID
+    quantity: int = Field(ge=1, le=50)
+
+class OrderCreate(BaseModel):
+    service_key: str = Field(pattern="^(pfood|pmart)$")
+    items: list[CartLine] = Field(min_length=1, max_length=50)
+    delivery_address: str = Field(min_length=5, max_length=500)
+    notes: str | None = Field(default=None, max_length=2000)
+
+class PaymentIntentCreate(BaseModel):
+    amount_kes: float = Field(gt=0, le=1000000)
+    order_id: UUID | None = None
+    idempotency_key: str = Field(min_length=12, max_length=120)
+
+@router.get("/marketplace/listings")
+def marketplace_listings(service_key: str = Query(pattern="^(pfood|pmart|pfix|pstay|pbook|pevents|phome|pwork|plearn|ptravel|phealth)$"), limit: int = Query(40,ge=1,le=100), db: Session=Depends(get_db)):
+    rows=db.execute(text("""
+      select l.id,l.service_key,l.title,l.description,l.category,l.price_kes,l.price_unit,l.image_url,p.display_name as provider_name,p.county
+      from public.listings l join public.providers p on p.id=l.provider_id
+      where l.service_key=:key and l.available=true and p.active=true
+      order by l.created_at desc limit :limit
+    """),{"key":service_key,"limit":limit}).mappings().all()
+    return {"items":[dict(x) for x in rows]}
+
+@router.post("/orders", status_code=201)
+def create_order(payload: OrderCreate, db: Session=Depends(get_db), user=Depends(get_current_user)):
+    ids=[str(line.listing_id) for line in payload.items]
+    rows=db.execute(text("""
+      select l.id,l.provider_id,l.title,l.price_kes,l.service_key
+      from public.listings l join public.providers p on p.id=l.provider_id
+      where l.id = any(cast(:ids as uuid[])) and l.available=true and p.active=true
+    """),{"ids":ids}).mappings().all()
+    if len(rows)!=len(set(ids)): raise HTTPException(400,"One or more items are unavailable")
+    if any(x["service_key"]!=payload.service_key for x in rows): raise HTTPException(400,"Cart contains items from another service")
+    vendors={str(x["provider_id"]) for x in rows}
+    if len(vendors)!=1: raise HTTPException(400,"Please place separate orders for different vendors")
+    lookup={str(x["id"]):x for x in rows}
+    subtotal=sum(float(lookup[str(line.listing_id)]["price_kes"] or 0)*line.quantity for line in payload.items)
+    if subtotal<=0: raise HTTPException(400,"Items must have valid prices")
+    try:
+        order=db.execute(text("""
+          insert into public.orders(customer_id,vendor_id,service_key,subtotal_kes,delivery_address,notes)
+          values(:uid,:vendor,:key,:subtotal,:address,:notes)
+          returning id,status,subtotal_kes,delivery_fee_kes,total_kes,created_at
+        """),{"uid":user_id(user),"vendor":next(iter(vendors)),"key":payload.service_key,"subtotal":subtotal,"address":payload.delivery_address,"notes":payload.notes}).mappings().one()
+        for line in payload.items:
+            item=lookup[str(line.listing_id)]
+            db.execute(text("""
+              insert into public.order_items(order_id,listing_id,title_snapshot,quantity,unit_price_kes)
+              values(:order,:listing,:title,:qty,:price)
+            """),{"order":str(order["id"]),"listing":str(item["id"]),"title":item["title"],"qty":line.quantity,"price":item["price_kes"]})
+        db.commit()
+        return dict(order)
+    except Exception:
+        db.rollback()
+        raise
+
+@router.get("/orders")
+def my_orders(db: Session=Depends(get_db), user=Depends(get_current_user)):
+    rows=db.execute(text("select id,service_key,status,subtotal_kes,delivery_fee_kes,total_kes,delivery_address,created_at from public.orders where customer_id=:uid order by created_at desc limit 50"),{"uid":user_id(user)}).mappings().all()
+    return {"items":[dict(x) for x in rows]}
+
+@router.post("/ppay/payment-intents", status_code=201)
+def create_payment_intent(payload: PaymentIntentCreate, db: Session=Depends(get_db), user=Depends(get_current_user)):
+    if payload.order_id:
+        order=db.execute(text("select id,total_kes from public.orders where id=:id and customer_id=:uid"),{"id":str(payload.order_id),"uid":user_id(user)}).mappings().first()
+        if not order: raise HTTPException(404,"Order not found")
+        if abs(float(order["total_kes"])-payload.amount_kes)>0.01: raise HTTPException(400,"Payment amount does not match the order total")
+    try:
+        row=db.execute(text("""
+          insert into public.payment_intents(user_id,order_id,amount_kes,idempotency_key)
+          values(:uid,:order,:amount,:key)
+          on conflict(idempotency_key) do update set idempotency_key=excluded.idempotency_key
+          returning id,amount_kes,provider,status,created_at
+        """),{"uid":user_id(user),"order":str(payload.order_id) if payload.order_id else None,"amount":payload.amount_kes,"key":payload.idempotency_key}).mappings().one()
+        db.commit()
+        return dict(row)
+    except Exception:
+        db.rollback()
+        raise
