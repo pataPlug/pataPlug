@@ -112,7 +112,7 @@ def marketplace_listings(service_key: str = Query(pattern="^(pfood|pmart|pfix|ps
     rows=db.execute(text("""
       select l.id,l.service_key,l.title,l.description,l.category,l.price_kes,l.price_unit,l.image_url,p.display_name as provider_name,p.county
       from public.listings l join public.providers p on p.id=l.provider_id
-      where l.service_key=:key and l.available=true and p.active=true
+      where l.service_key=:key and l.available=true and p.active=true and (l.stock_quantity is null or l.stock_quantity>0)
       order by l.created_at desc limit :limit
     """),{"key":service_key,"limit":limit}).mappings().all()
     return {"items":[dict(x) for x in rows]}
@@ -121,7 +121,7 @@ def marketplace_listings(service_key: str = Query(pattern="^(pfood|pmart|pfix|ps
 def create_order(payload: OrderCreate, db: Session=Depends(get_db), user=Depends(get_current_user)):
     ids=[str(line.listing_id) for line in payload.items]
     rows=db.execute(text("""
-      select l.id,l.provider_id,l.title,l.price_kes,l.service_key
+      select l.id,l.provider_id,l.title,l.price_kes,l.service_key,l.stock_quantity
       from public.listings l join public.providers p on p.id=l.provider_id
       where l.id = any(cast(:ids as uuid[])) and l.available=true and p.active=true
     """),{"ids":ids}).mappings().all()
@@ -140,6 +140,9 @@ def create_order(payload: OrderCreate, db: Session=Depends(get_db), user=Depends
         """),{"uid":user_id(user),"vendor":next(iter(vendors)),"key":payload.service_key,"subtotal":subtotal,"address":payload.delivery_address,"notes":payload.notes}).mappings().one()
         for line in payload.items:
             item=lookup[str(line.listing_id)]
+            changed=db.execute(text("""update public.listings set stock_quantity=case when stock_quantity is null then null else stock_quantity-:qty end
+              where id=:id and (stock_quantity is null or stock_quantity>=:qty)"""),{"id":str(item["id"]),"qty":line.quantity}).rowcount
+            if changed!=1: raise HTTPException(409,"A product no longer has enough stock. Refresh your cart.")
             db.execute(text("""
               insert into public.order_items(order_id,listing_id,title_snapshot,quantity,unit_price_kes)
               values(:order,:listing,:title,:qty,:price)

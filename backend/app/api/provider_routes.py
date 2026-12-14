@@ -24,6 +24,7 @@ class ListingCreate(BaseModel):
     price_unit: str = Field(default="fixed",max_length=40)
     image_url: str | None = Field(default=None,max_length=1000)
     metadata: dict = Field(default_factory=dict)
+    stock_quantity: int | None = Field(default=None,ge=0)
 
 class LocationUpdate(BaseModel):
     latitude: float = Field(ge=-90,le=90)
@@ -60,16 +61,16 @@ def my_providers(db:Session=Depends(get_db),user=Depends(get_current_user)):
 def create_listing(provider_id:str,payload:ListingCreate,db:Session=Depends(get_db),user=Depends(get_current_user)):
     provider=db.execute(text("select id,service_key from public.providers where id=:id and owner_id=:uid and active=true"),{"id":provider_id,"uid":user["id"]}).mappings().first()
     if not provider: raise HTTPException(404,"Provider profile not found")
-    row=db.execute(text("""insert into public.listings(provider_id,service_key,title,description,category,price_kes,price_unit,image_url,metadata)
-      values(:pid,:key,:title,:description,:category,:price,:unit,:image,cast(:metadata as jsonb))
-      returning id,provider_id,service_key,title,description,category,price_kes,price_unit,image_url,available,created_at"""),
-      {"pid":provider_id,"key":provider["service_key"],"title":payload.title,"description":payload.description,"category":payload.category,"price":payload.price_kes,"unit":payload.price_unit,"image":payload.image_url,"metadata":__import__("json").dumps(payload.metadata)}).mappings().one()
+    row=db.execute(text("""insert into public.listings(provider_id,service_key,title,description,category,price_kes,price_unit,image_url,metadata,stock_quantity)
+      values(:pid,:key,:title,:description,:category,:price,:unit,:image,cast(:metadata as jsonb),:stock)
+      returning id,provider_id,service_key,title,description,category,price_kes,price_unit,image_url,available,stock_quantity,created_at"""),
+      {"pid":provider_id,"key":provider["service_key"],"title":payload.title,"description":payload.description,"category":payload.category,"price":payload.price_kes,"unit":payload.price_unit,"image":payload.image_url,"metadata":__import__("json").dumps(payload.metadata),"stock":payload.stock_quantity}).mappings().one()
     db.commit()
     return dict(row)
 
 @router.get("/providers/{provider_id}/listings")
 def provider_listings(provider_id:str,db:Session=Depends(get_db),user=Depends(get_current_user)):
-    rows=db.execute(text("""select l.id,l.title,l.description,l.category,l.price_kes,l.price_unit,l.image_url,l.available,l.created_at
+    rows=db.execute(text("""select l.id,l.title,l.description,l.category,l.price_kes,l.price_unit,l.image_url,l.available,l.stock_quantity,l.created_at
       from public.listings l join public.providers p on p.id=l.provider_id where p.id=:pid and p.owner_id=:uid order by l.created_at desc"""),{"pid":provider_id,"uid":user["id"]}).mappings().all()
     return {"items":[dict(x) for x in rows]}
 
@@ -232,3 +233,44 @@ def admin_provider_status(provider_id:str,active:bool,db:Session=Depends(get_db)
     if not row: raise HTTPException(404,"Provider not found")
     db.commit()
     return dict(row)
+
+
+class ListingUpdate(BaseModel):
+    title: str | None = Field(default=None,min_length=2,max_length=180)
+    description: str | None = Field(default=None,max_length=3000)
+    price_kes: float | None = Field(default=None,ge=0)
+    stock_quantity: int | None = Field(default=None,ge=0)
+    available: bool | None = None
+
+@router.patch("/providers/{provider_id}/listings/{listing_id}")
+def update_listing(provider_id:str,listing_id:str,payload:ListingUpdate,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    owned=db.execute(text("select id from public.providers where id=:pid and owner_id=:uid"),{"pid":provider_id,"uid":user["id"]}).first()
+    if not owned: raise HTTPException(404,"Provider profile not found")
+    values=payload.model_dump(exclude_unset=True)
+    if not values: raise HTTPException(400,"No listing changes supplied")
+    allowed={"title","description","price_kes","stock_quantity","available"}
+    sets=", ".join(key+"=:"+key for key in values)
+    values.update({"id":listing_id,"pid":provider_id})
+    row=db.execute(text("update public.listings set "+sets+",updated_at=now() where id=:id and provider_id=:pid returning id,title,description,price_kes,stock_quantity,available"),values).mappings().first()
+    if not row: raise HTTPException(404,"Listing not found")
+    db.commit()
+    return dict(row)
+
+@router.get("/admin/orders")
+def admin_orders(limit:int=Query(100,ge=1,le=250),db:Session=Depends(get_db),user=Depends(get_current_user)):
+    _require_admin(db,user)
+    rows=db.execute(text("""select o.id,o.service_key,o.status,o.payment_status,o.total_kes,o.delivery_address,o.created_at,
+      p.display_name as vendor_name,u.email as customer_email
+      from public.orders o left join public.providers p on p.id=o.vendor_id
+      join auth.users u on u.id=o.customer_id order by o.created_at desc limit :limit"""),{"limit":limit}).mappings().all()
+    return {"items":[dict(x) for x in rows]}
+
+@router.get("/admin/payments")
+def admin_payments(limit:int=Query(100,ge=1,le=250),db:Session=Depends(get_db),user=Depends(get_current_user)):
+    _require_admin(db,user)
+    rows=db.execute(text("""select pi.id,pi.amount_kes,pi.status,pi.provider_reference,pi.phone_number,pi.result_desc,pi.created_at,
+      u.email as customer_email,mt.receipt_number
+      from public.payment_intents pi join auth.users u on u.id=pi.user_id
+      left join public.mpesa_transactions mt on mt.payment_intent_id=pi.id
+      order by pi.created_at desc limit :limit"""),{"limit":limit}).mappings().all()
+    return {"items":[dict(x) for x in rows}
