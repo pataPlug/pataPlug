@@ -307,3 +307,25 @@ def update_service_request_status(provider_id:str,request_id:str,payload:StatusU
     if not row: raise HTTPException(404,"Assigned request not found or transition not allowed")
     db.commit()
     return dict(row)
+
+
+@router.get("/providers/{provider_id}/rides")
+def assigned_rides(provider_id:str,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    provider=db.execute(text("select id,service_key from public.providers where id=:id and owner_id=:uid"),{"id":provider_id,"uid":user["id"]}).mappings().first()
+    if not provider or provider["service_key"]!="pdrive": raise HTTPException(404,"PDrive profile not found")
+    rows=db.execute(text("select id,pickup,destination,vehicle_type,status,created_at from public.rides where driver_id=:id order by created_at desc limit 100"),{"id":provider_id}).mappings().all()
+    return {"items":[dict(x) for x in rows]}
+
+@router.get("/providers/{provider_id}/shipments")
+def assigned_shipments(provider_id:str,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    provider=db.execute(text("select id,service_key from public.providers where id=:id and owner_id=:uid"),{"id":provider_id,"uid":user["id"]}).mappings().first()
+    if not provider or provider["service_key"]!="psend": raise HTTPException(404,"PSend profile not found")
+    rows=db.execute(text("select id,tracking_code,pickup_address,delivery_address,parcel_type,status,created_at from public.deliveries where courier_id=:id order by created_at desc limit 100"),{"id":provider_id}).mappings().all()
+    return {"items":[dict(x) for x in rows]}
+
+@router.get("/providers/{provider_id}/requests")
+def assigned_service_requests(provider_id:str,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    provider=db.execute(text("select id,service_key from public.providers where id=:id and owner_id=:uid"),{"id":provider_id,"uid":user["id"]}).mappings().first()
+    if not provider: raise HTTPException(404,"Provider profile not found")
+    rows=db.execute(text("select id,service_key,title,description,metadata,status,created_at from public.service_requests where provider_id=:id order by created_at desc limit 100"),{"id":provider_id}).mappings().all()
+    return {"items":[dict(x) for x in rows]}
