@@ -45,3 +45,8 @@ All assistant routes require the existing PataPlug bearer-token authentication. 
 5. Ask it to prepare a booking, order or message. Confirm the preview appears.
 6. Approve it and verify the resulting record in the corresponding PataPlug screen.
 7. Open the memory control, save a harmless preference, and start a new conversation to check that it is included in the assistant context.
+
+
+## Ride-hailing actions
+
+Nenva can now help a signed-in customer prepare a ride request. It geocodes the pickup and destination in Kenya, calculates the same vehicle-based estimate as the ride API, and creates a pending approval card. The customer must select **Approve & do it** before the ride record is created. After approval, the normal ride matching process makes it visible to nearby approved drivers. Nenva can also read the signed-in user's ride history. Cash is currently the only supported ride payment method; Nenva must not describe ride M-Pesa as available.
