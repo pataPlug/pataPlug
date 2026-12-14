@@ -127,6 +127,54 @@ def register(payload: RegisterInput, request: Request, response: Response, db: S
     return {"user": _user_payload(row)}
 
 
+@router.post("/admin/login")
+def admin_login(payload: LoginInput, request: Request, response: Response, db: Session = Depends(get_db)):
+    """Authenticate the single platform administrator using server-only Render secrets."""
+    configured_email = os.getenv("ADMIN_EMAIL", "pataplug@gmail.com").strip().lower()
+    configured_password = os.getenv("ADMIN_PASSWORD", "")
+    supplied_email = str(payload.email).strip().lower()
+
+    if not configured_password or len(configured_password) < 12:
+        raise HTTPException(status_code=503, detail="Administrator sign-in is not configured.")
+    if supplied_email != configured_email or not secrets.compare_digest(payload.password, configured_password):
+        raise HTTPException(status_code=401, detail="Administrator email or password is incorrect.")
+
+    session_secret()
+    existing = _load_user(db, configured_email)
+    hashed_password = password_hasher.hash(configured_password)
+
+    if existing:
+        user_id = str(existing["id"])
+        db.execute(
+            text("""update public.users
+                    set password_hash=:password_hash, legacy_password_hash=null,
+                        email_verified=true, active=true, updated_at=now()
+                    where id=:id"""),
+            {"password_hash": hashed_password, "id": user_id},
+        )
+    else:
+        created = db.execute(
+            text("""insert into public.users(email,full_name,password_hash,email_verified,active)
+                    values(:email,'PataPlug Administrator',:password_hash,true,true)
+                    returning id"""),
+            {"email": configured_email, "password_hash": hashed_password},
+        ).scalar_one()
+        user_id = str(created)
+
+    db.execute(
+        text("""insert into public.profiles(id,full_name,role)
+                values(:id,'PataPlug Administrator','admin')
+                on conflict(id) do update
+                set role='admin', full_name='PataPlug Administrator'"""),
+        {"id": user_id},
+    )
+    db.commit()
+
+    row = _load_user(db, configured_email)
+    _new_session(db, user_id, request, response)
+    return {"user": _user_payload(row)}
+
+
 @router.post("/login")
 def login(payload: LoginInput, request: Request, response: Response, db: Session = Depends(get_db)):
     session_secret()
