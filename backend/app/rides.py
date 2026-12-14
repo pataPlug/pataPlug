@@ -6,7 +6,7 @@ Fare estimates are configurable estimates, not guaranteed quotes.
 """
 import math
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -273,7 +273,7 @@ def nearby_drivers(lat: float = Query(..., ge=-90, le=90), lon: float = Query(..
         raise HTTPException(400, "Invalid vehicle type")
     profiles = db.query(DriverProfile).join(User, User.id == DriverProfile.user_id).filter(
         DriverProfile.verification_status == "approved", DriverProfile.is_online.is_(True),
-        User.active.is_(True), DriverProfile.location_updated_at >= datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+        User.active.is_(True), DriverProfile.location_updated_at >= datetime.now(timezone.utc) - timedelta(minutes=2)
     ).all()
     results = []
     for p in profiles:
@@ -338,6 +338,8 @@ def available_rides(user: User = Depends(roles("driver")), db: Session = Depends
         raise HTTPException(403, "An approved driver who is online is required")
     if profile.latitude is None or profile.longitude is None:
         raise HTTPException(400, "Update your location first")
+    if not profile.location_updated_at or profile.location_updated_at < datetime.now(timezone.utc) - timedelta(minutes=2):
+        raise HTTPException(409, "Your location is stale. Keep location sharing enabled to receive rides.")
     active_trip = db.query(Ride).filter(Ride.driver_id == user.id, Ride.status.in_(("accepted", "arriving", "in_progress"))).first()
     if active_trip:
         return []
