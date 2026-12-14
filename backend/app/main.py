@@ -348,6 +348,33 @@ def admin_overview(authorization: str | None = Header(default=None)) -> dict[str
         pending = db.execute(text("SELECT COUNT(*) FROM provider_profiles WHERE verification_status='pending'")).scalar_one()
     return {"users": users, "providers": providers, "requests": requests, "pending_provider_reviews": pending}
 
+
+@app.get("/api/admin/providers/pending")
+def admin_pending_providers(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    claims = _claims(authorization)
+    if claims.get("role") != "admin" or claims.get("sub") != os.getenv("ADMIN_EMAIL", "pataplug@gmail.com").strip().lower():
+        raise HTTPException(status_code=403, detail="Admin access required.")
+    with _account_engine().connect() as db:
+        rows = db.execute(text("""SELECT p.user_id::text AS user_id,p.public_name,p.bio,
+            u.email,u.phone_e164,p.created_at FROM provider_profiles p
+            JOIN platform_users u ON u.id=p.user_id
+            WHERE p.verification_status='pending' ORDER BY p.created_at""")).mappings().all()
+    return {"count": len(rows), "items": [dict(row) for row in rows]}
+
+@app.patch("/api/admin/providers/{provider_user_id}/verification")
+def admin_verify_provider(provider_user_id: str, status: str = Query(..., pattern="^(approved|rejected|suspended)$"),
+    authorization: str | None = Header(default=None)) -> dict[str, str]:
+    claims = _claims(authorization)
+    if claims.get("role") != "admin" or claims.get("sub") != os.getenv("ADMIN_EMAIL", "pataplug@gmail.com").strip().lower():
+        raise HTTPException(status_code=403, detail="Admin access required.")
+    with _account_engine().begin() as db:
+        result = db.execute(text("""UPDATE provider_profiles SET verification_status=:status,
+            availability_status=CASE WHEN :status='approved' THEN availability_status ELSE 'offline' END,
+            updated_at=NOW() WHERE user_id=:uid"""), {"status": status, "uid": provider_user_id})
+        if result.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Provider profile not found.")
+    return {"user_id": provider_user_id, "verification_status": status}
+
 @app.get("/")
 def root() -> dict[str, str]:
     return {"name": "PataPlug API", "status": "running", "docs": "/docs"}
@@ -561,7 +588,43 @@ def create_service_request(data: ServiceRequestCreate, authorization: str | None
             "destination": data.destination_label, "dlat": data.destination_latitude,
             "dlon": data.destination_longitude, "idem": data.idempotency_key,
         }).mappings().one()
-    return {"request": dict(row), "message": "Request saved."}
+    matched = 0
+    if data.pickup_latitude is not None:
+        distance = """(6371 * acos(LEAST(1, GREATEST(-1,
+            cos(radians(:lat)) * cos(radians(p.last_latitude)) *
+            cos(radians(p.last_longitude) - radians(:lon)) +
+            sin(radians(:lat)) * sin(radians(p.last_latitude))
+        ))))"""
+        offers = db.execute(text(f"""SELECT p.user_id,o.base_price_minor,
+            GREATEST(1,CEIL(({distance})/22.0*60))::int AS eta
+            FROM provider_profiles p JOIN provider_offerings o ON o.provider_user_id=p.user_id
+            WHERE o.service_code=:code AND o.is_active=TRUE
+              AND p.verification_status='approved' AND p.availability_status='available'
+              AND p.last_latitude IS NOT NULL AND p.last_longitude IS NOT NULL
+              AND p.location_updated_at > NOW()-INTERVAL '10 minutes'
+              AND ({distance}) <= 25"""), {"lat": data.pickup_latitude,
+              "lon": data.pickup_longitude, "code": data.service_code}).mappings().all()
+        for offer in offers:
+            db.execute(text("""INSERT INTO request_offers(request_id,provider_user_id,
+                estimated_arrival_minutes,quoted_amount_minor,expires_at)
+                VALUES(:rid,:uid,:eta,:price,NOW()+INTERVAL '10 minutes')
+                ON CONFLICT(request_id,provider_user_id) DO NOTHING"""),
+                {"rid": row["id"], "uid": str(offer["user_id"]), "eta": offer["eta"], "price": offer["base_price_minor"]})
+        matched = len(offers)
+    return {"request": dict(row), "matched_providers": matched, "message": "Request saved and sent to matching providers."}
+
+@app.get("/api/provider/requests")
+def provider_open_requests(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    _, user_id = _authenticated_user(authorization)
+    with _account_engine().connect() as db:
+        rows = db.execute(text("""SELECT r.id::text AS id,r.reference,r.service_code,r.request_data,
+            r.pickup_label,r.destination_label,r.status,o.estimated_arrival_minutes,
+            o.quoted_amount_minor,o.expires_at,r.created_at
+            FROM request_offers o JOIN service_requests r ON r.id=o.request_id
+            WHERE o.provider_user_id=:uid AND o.offer_status='pending'
+              AND r.status IN ('searching','offered') AND (o.expires_at IS NULL OR o.expires_at>NOW())
+            ORDER BY r.created_at DESC LIMIT 100"""), {"uid": user_id}).mappings().all()
+    return {"count": len(rows), "items": [_request_dict(row) for row in rows]}
 
 @app.get("/api/requests")
 def list_my_requests(authorization: str | None = Header(default=None)) -> dict[str, Any]:
@@ -587,10 +650,15 @@ def accept_service_request(request_id: str, authorization: str | None = Header(d
             raise HTTPException(status_code=404, detail="Request not found.")
         if request["status"] not in ("searching","offered"):
             raise HTTPException(status_code=409, detail="This request is no longer available.")
-        offering = db.execute(text("""SELECT 1 FROM provider_offerings o JOIN service_requests r ON r.service_code=o.service_code
-            WHERE o.provider_user_id=:uid AND r.id=:rid AND o.is_active=TRUE"""), {"uid": user_id, "rid": request_id}).first()
+        offering = db.execute(text("""SELECT 1 FROM request_offers
+            WHERE provider_user_id=:uid AND request_id=:rid AND offer_status='pending'
+              AND (expires_at IS NULL OR expires_at>NOW()) FOR UPDATE"""), {"uid": user_id, "rid": request_id}).first()
         if not offering:
-            raise HTTPException(status_code=403, detail="You do not offer this service.")
+            raise HTTPException(status_code=403, detail="This request was not offered to your account or the offer expired.")
+        db.execute(text("""UPDATE request_offers SET offer_status='accepted'
+            WHERE request_id=:rid AND provider_user_id=:uid"""), {"rid": request_id, "uid": user_id})
+        db.execute(text("""UPDATE request_offers SET offer_status='withdrawn'
+            WHERE request_id=:rid AND provider_user_id<>:uid AND offer_status='pending'"""), {"rid": request_id, "uid": user_id})
         db.execute(text("""UPDATE service_requests SET assigned_provider_user_id=:uid,status='accepted',
             updated_at=NOW() WHERE id=:rid"""), {"uid": user_id, "rid": request_id})
         db.execute(text("""INSERT INTO request_status_events(request_id,actor_user_id,from_status,to_status,note)
