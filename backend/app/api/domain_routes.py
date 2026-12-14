@@ -225,6 +225,13 @@ async def mpesa_callback(payload: dict,db:Session=Depends(get_db)):
         return {"ResultCode":0,"ResultDesc":"Callback amount or phone did not match the payment request"}
     db.execute(text("""update public.payment_intents set status='succeeded',provider_reference=:receipt,result_code='0',result_desc='Payment confirmed by Safaricom STK query',updated_at=now() where id=:id"""),{"receipt":receipt or None,"id":str(payment["id"])})
     db.execute(text("update public.orders set payment_status='paid',paid_at=now() where id=(select order_id from public.payment_intents where id=:id)"),{"id":str(payment["id"])})
+    db.execute(text("""insert into public.vendor_settlements(order_id,vendor_id,gross_kes,platform_fee_kes,net_kes)
+      select o.id,o.vendor_id,o.subtotal_kes,
+        round(o.subtotal_kes*s.platform_fee_percent/100,2),
+        o.subtotal_kes-round(o.subtotal_kes*s.platform_fee_percent/100,2)
+      from public.orders o cross join public.platform_settings s
+      where o.id=(select order_id from public.payment_intents where id=:id) and o.vendor_id is not null
+      on conflict(order_id) do nothing"""),{"id":str(payment["id"])})
     if receipt:
         db.execute(text("""insert into public.mpesa_transactions(payment_intent_id,receipt_number,phone_number,amount_kes,transaction_date,raw_callback)
           values(:id,:receipt,:phone,:amount,:date,cast(:raw as jsonb)) on conflict(receipt_number) do nothing"""),

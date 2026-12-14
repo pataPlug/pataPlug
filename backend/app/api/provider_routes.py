@@ -329,3 +329,33 @@ def assigned_service_requests(provider_id:str,db:Session=Depends(get_db),user=De
     if not provider: raise HTTPException(404,"Provider profile not found")
     rows=db.execute(text("select id,service_key,title,description,metadata,status,created_at from public.service_requests where provider_id=:id order by created_at desc limit 100"),{"id":provider_id}).mappings().all()
     return {"items":[dict(x) for x in rows]}
+
+
+@router.get("/providers/{provider_id}/settlements")
+def provider_settlements(provider_id:str,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    provider=db.execute(text("select id from public.providers where id=:id and owner_id=:uid"),{"id":provider_id,"uid":user["id"]}).first()
+    if not provider: raise HTTPException(404,"Provider profile not found")
+    rows=db.execute(text("select id,order_id,gross_kes,platform_fee_kes,net_kes,status,payout_reference,created_at from public.vendor_settlements where vendor_id=:id order by created_at desc limit 100"),{"id":provider_id}).mappings().all()
+    return {"items":[dict(x) for x in rows]}
+
+@router.get("/admin/settlements")
+def admin_settlements(limit:int=Query(100,ge=1,le=250),db:Session=Depends(get_db),user=Depends(get_current_user)):
+    _require_admin(db,user)
+    rows=db.execute(text("""select s.id,s.order_id,s.gross_kes,s.platform_fee_kes,s.net_kes,s.status,s.payout_reference,s.created_at,
+      p.display_name as vendor_name,p.phone as vendor_phone
+      from public.vendor_settlements s join public.providers p on p.id=s.vendor_id
+      order by s.created_at desc limit :limit"""),{"limit":limit}).mappings().all()
+    return {"items":[dict(x) for x in rows}
+
+@router.get("/admin/settings")
+def admin_settings(db:Session=Depends(get_db),user=Depends(get_current_user)):
+    _require_admin(db,user)
+    row=db.execute(text("select platform_fee_percent,updated_at from public.platform_settings where id=true")).mappings().one()
+    return dict(row)
+
+@router.patch("/admin/settings/platform-fee")
+def update_platform_fee(percent:float=Query(ge=0,le=30),db:Session=Depends(get_db),user=Depends(get_current_user)):
+    _require_admin(db,user)
+    row=db.execute(text("update public.platform_settings set platform_fee_percent=:fee,updated_at=now() where id=true returning platform_fee_percent,updated_at"),{"fee":percent}).mappings().one()
+    db.commit()
+    return dict(row)
