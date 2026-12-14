@@ -9,7 +9,7 @@ import jwt
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.db.session import get_db
-from app.core.security import SESSION_COOKIE, SESSION_ALGORITHM, session_secret
+from app.core.security import SESSION_COOKIE, SESSION_ALGORITHM, session_secret, get_current_user
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 password_hasher = PasswordHash.recommended()
@@ -64,7 +64,7 @@ def _new_session(db: Session, user_id: str, request: Request, response: Response
         algorithm=SESSION_ALGORITHM,
     )
     forwarded_proto = request.headers.get("x-forwarded-proto", "")
-    secure_cookie = request.url.scheme == "https" or forwarded_proto.split(",")[0].strip() == "https"
+    secure_cookie = os.getenv("APP_ENV", "development").lower() == "production" or request.url.scheme == "https" or forwarded_proto.split(",")[0].strip() == "https"
     response.set_cookie(
         SESSION_COOKIE,
         token,
@@ -164,7 +164,6 @@ def login(payload: LoginInput, request: Request, response: Response, db: Session
 
 @router.get("/me")
 def me(request: Request, db: Session = Depends(get_db)):
-    from app.core.security import get_current_user
     user = get_current_user(request, db)
     return {"user": user}
 
