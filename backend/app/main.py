@@ -11,13 +11,6 @@ app = FastAPI(
     version="2.1.0",
     description="PataPlug modular services platform API",
 )
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.allowed_origins,
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Client-Info"],
-)
 app.include_router(auth_router, prefix=settings.api_v1_prefix)
 # Backward-compatible aliases for clients configured with the API root URL.
 app.include_router(auth_router)
@@ -29,3 +22,14 @@ app.include_router(provider_router, prefix=settings.api_v1_prefix)
 @app.get("/health", tags=["health"])
 def health():
     return {"status": "ok", "service": "PataPlug API", "version": "2.1.0"}
+
+# Wrap the complete ASGI application so CORS headers are also present on
+# unhandled 500 responses. This prevents browser clients from masking the
+# underlying API error as a generic CORS/network failure.
+app = CORSMiddleware(
+    app,
+    allow_origins=settings.allowed_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Client-Info"],
+)
