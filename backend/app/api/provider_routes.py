@@ -1,0 +1,142 @@
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+from app.db.session import get_db
+from app.core.security import get_current_user
+
+router = APIRouter(tags=["provider and fulfilment workflows"])
+
+SERVICE_KEYS = {"pdrive","pfood","psend","pmart","pfix","pstay","pbook","pevents","phome","pwork","plearn","ptravel","phealth"}
+
+class ProviderCreate(BaseModel):
+    service_key: str = Field(pattern="^(pdrive|pfood|psend|pmart|pfix|pstay|pbook|pevents|phome|pwork|plearn|ptravel|phealth)$")
+    display_name: str = Field(min_length=2,max_length=140)
+    description: str | None = Field(default=None,max_length=2000)
+    phone: str = Field(min_length=7,max_length=24)
+    county: str = Field(min_length=2,max_length=80)
+
+class ListingCreate(BaseModel):
+    title: str = Field(min_length=2,max_length=180)
+    description: str | None = Field(default=None,max_length=3000)
+    category: str | None = Field(default=None,max_length=100)
+    price_kes: float = Field(ge=0)
+    price_unit: str = Field(default="fixed",max_length=40)
+    image_url: str | None = Field(default=None,max_length=1000)
+    metadata: dict = Field(default_factory=dict)
+
+class LocationUpdate(BaseModel):
+    latitude: float = Field(ge=-90,le=90)
+    longitude: float = Field(ge=-180,le=180)
+    heading: float | None = Field(default=None,ge=0,le=360)
+
+class StatusUpdate(BaseModel):
+    status: str
+    note: str | None = Field(default=None,max_length=1000)
+
+def _provider(db,user,key=None):
+    row=db.execute(text("select id,service_key,display_name,active from public.providers where owner_id=:uid and (:key is null or service_key=:key) order by created_at desc limit 1"),{"uid":user["id"],"key":key}).mappings().first()
+    if not row: raise HTTPException(403,"Register as a provider for this service first")
+    if not row["active"]: raise HTTPException(403,"This provider profile is inactive")
+    return row
+
+@router.post("/providers",status_code=201)
+def onboard_provider(payload:ProviderCreate,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    exists=db.execute(text("select id from public.providers where owner_id=:uid and service_key=:key"),{"uid":user["id"],"key":payload.service_key}).first()
+    if exists: raise HTTPException(409,"You already have a provider profile for this service")
+    row=db.execute(text("""insert into public.providers(owner_id,service_key,display_name,description,phone,county)
+      values(:uid,:key,:name,:description,:phone,:county)
+      returning id,service_key,display_name,description,phone,county,active,created_at"""),
+      {"uid":user["id"],"key":payload.service_key,"name":payload.display_name,"description":payload.description,"phone":payload.phone,"county":payload.county}).mappings().one()
+    db.commit()
+    return dict(row)
+
+@router.get("/providers/me")
+def my_providers(db:Session=Depends(get_db),user=Depends(get_current_user)):
+    rows=db.execute(text("select id,service_key,display_name,description,phone,county,active,verified_at,created_at from public.providers where owner_id=:uid order by created_at desc"),{"uid":user["id"]}).mappings().all()
+    return {"items":[dict(x) for x in rows]}
+
+@router.post("/providers/{provider_id}/listings",status_code=201)
+def create_listing(provider_id:str,payload:ListingCreate,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    provider=db.execute(text("select id,service_key from public.providers where id=:id and owner_id=:uid and active=true"),{"id":provider_id,"uid":user["id"]}).mappings().first()
+    if not provider: raise HTTPException(404,"Provider profile not found")
+    row=db.execute(text("""insert into public.listings(provider_id,service_key,title,description,category,price_kes,price_unit,image_url,metadata)
+      values(:pid,:key,:title,:description,:category,:price,:unit,:image,cast(:metadata as jsonb))
+      returning id,provider_id,service_key,title,description,category,price_kes,price_unit,image_url,available,created_at"""),
+      {"pid":provider_id,"key":provider["service_key"],"title":payload.title,"description":payload.description,"category":payload.category,"price":payload.price_kes,"unit":payload.price_unit,"image":payload.image_url,"metadata":__import__("json").dumps(payload.metadata)}).mappings().one()
+    db.commit()
+    return dict(row)
+
+@router.get("/providers/{provider_id}/listings")
+def provider_listings(provider_id:str,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    rows=db.execute(text("""select l.id,l.title,l.description,l.category,l.price_kes,l.price_unit,l.image_url,l.available,l.created_at
+      from public.listings l join public.providers p on p.id=l.provider_id where p.id=:pid and p.owner_id=:uid order by l.created_at desc"""),{"pid":provider_id,"uid":user["id"]}).mappings().all()
+    return {"items":[dict(x) for x in rows]}
+
+@router.patch("/providers/{provider_id}/location")
+def update_provider_location(provider_id:str,payload:LocationUpdate,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    _provider(db,user)
+    owned=db.execute(text("select id from public.providers where id=:id and owner_id=:uid"),{"id":provider_id,"uid":user["id"]}).first()
+    if not owned: raise HTTPException(404,"Provider profile not found")
+    row=db.execute(text("""insert into public.provider_locations(provider_id,latitude,longitude,heading,recorded_at)
+      values(:id,:lat,:lon,:heading,now()) on conflict(provider_id) do update set latitude=excluded.latitude,longitude=excluded.longitude,heading=excluded.heading,recorded_at=now()
+      returning provider_id,latitude,longitude,heading,recorded_at"""),{"id":provider_id,"lat":payload.latitude,"lon":payload.longitude,"heading":payload.heading}).mappings().one()
+    db.commit()
+    return dict(row)
+
+@router.post("/pdrive/rides/{ride_id}/accept")
+def accept_ride(ride_id:str,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    provider=_provider(db,user,"pdrive")
+    row=db.execute(text("""update public.rides set driver_id=:driver,status='accepted'
+      where id=:id and status='requested' and driver_id is null returning id,status,pickup,destination,vehicle_type"""),{"driver":provider["id"],"id":ride_id}).mappings().first()
+    if not row: raise HTTPException(409,"Ride is no longer available")
+    db.execute(text("insert into public.ride_events(ride_id,actor_id,status,note) values(:id,:uid,'accepted','Driver accepted the trip')"),{"id":ride_id,"uid":user["id"]})
+    db.commit()
+    return dict(row)
+
+@router.patch("/pdrive/rides/{ride_id}/status")
+def update_ride_status(ride_id:str,payload:StatusUpdate,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    provider=_provider(db,user,"pdrive")
+    allowed={"driver_arriving","in_progress","completed","cancelled"}
+    if payload.status not in allowed: raise HTTPException(422,"Invalid ride status")
+    row=db.execute(text("""update public.rides set status=:status where id=:id and driver_id=:driver
+      and status in ('accepted','driver_arriving','in_progress') returning id,status"""),{"status":payload.status,"id":ride_id,"driver":provider["id"]}).mappings().first()
+    if not row: raise HTTPException(404,"Assigned ride not found or transition not allowed")
+    db.execute(text("insert into public.ride_events(ride_id,actor_id,status,note) values(:id,:uid,:status,:note)"),{"id":ride_id,"uid":user["id"],"status":payload.status,"note":payload.note})
+    db.commit()
+    return dict(row)
+
+@router.post("/psend/shipments/{delivery_id}/claim")
+def claim_delivery(delivery_id:str,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    provider=_provider(db,user,"psend")
+    row=db.execute(text("""update public.deliveries set courier_id=:courier,status='assigned'
+      where id=:id and status='created' and courier_id is null returning id,tracking_code,status"""),{"courier":provider["id"],"id":delivery_id}).mappings().first()
+    if not row: raise HTTPException(409,"Shipment is no longer available")
+    db.execute(text("insert into public.delivery_events(delivery_id,actor_id,status,note) values(:id,:uid,'assigned','Courier accepted shipment')"),{"id":delivery_id,"uid":user["id"]})
+    db.commit()
+    return dict(row)
+
+@router.patch("/psend/shipments/{delivery_id}/status")
+def update_delivery_status(delivery_id:str,payload:StatusUpdate,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    provider=_provider(db,user,"psend")
+    allowed={"picked_up","in_transit","out_for_delivery","delivered","failed"}
+    if payload.status not in allowed: raise HTTPException(422,"Invalid delivery status")
+    row=db.execute(text("""update public.deliveries set status=:status where id=:id and courier_id=:courier
+      and status in ('assigned','picked_up','in_transit','out_for_delivery') returning id,tracking_code,status"""),{"status":payload.status,"id":delivery_id,"courier":provider["id"]}).mappings().first()
+    if not row: raise HTTPException(404,"Assigned delivery not found or transition not allowed")
+    db.execute(text("insert into public.delivery_events(delivery_id,actor_id,status,note) values(:id,:uid,:status,:note)"),{"id":delivery_id,"uid":user["id"],"status":payload.status,"note":payload.note})
+    db.commit()
+    return dict(row)
+
+@router.patch("/orders/{order_id}/status")
+def update_order_status(order_id:str,payload:StatusUpdate,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    provider=_provider(db,user)
+    if provider["service_key"] not in {"pfood","pmart"}: raise HTTPException(403,"Only food and marketplace vendors can update orders")
+    allowed={"accepted","preparing","ready","dispatched","delivered","cancelled"}
+    if payload.status not in allowed: raise HTTPException(422,"Invalid order status")
+    row=db.execute(text("""update public.orders set status=:status where id=:id and vendor_id=:vendor
+      and status in ('pending','accepted','preparing','ready','dispatched') returning id,status"""),{"status":payload.status,"id":order_id,"vendor":provider["id"]}).mappings().first()
+    if not row: raise HTTPException(404,"Vendor order not found or transition not allowed")
+    db.execute(text("insert into public.order_events(order_id,actor_id,status,note) values(:id,:uid,:status,:note)"),{"id":order_id,"uid":user["id"],"status":payload.status,"note":payload.note})
+    db.commit()
+    return dict(row)
