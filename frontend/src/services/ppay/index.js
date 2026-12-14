@@ -1,1 +1,0 @@
-import{request}from"../../lib/http.js";export const ppayApi={list:()=>request("/ppay"),create:payload=>request("/ppay",{method:"POST",body:JSON.stringify(payload)})};

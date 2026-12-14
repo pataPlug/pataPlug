@@ -1,1 +1,0 @@
-import{request}from"../../lib/http.js";export const pstayApi={list:()=>request("/pstay"),create:payload=>request("/pstay",{method:"POST",body:JSON.stringify(payload)})};

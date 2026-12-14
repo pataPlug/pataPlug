@@ -1,1 +1,0 @@
-import{request}from"../../lib/http.js";export const ptravelApi={list:()=>request("/ptravel"),create:payload=>request("/ptravel",{method:"POST",body:JSON.stringify(payload)})};

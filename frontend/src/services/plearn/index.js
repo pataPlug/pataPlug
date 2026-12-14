@@ -1,1 +1,0 @@
-import{request}from"../../lib/http.js";export const plearnApi={list:()=>request("/plearn"),create:payload=>request("/plearn",{method:"POST",body:JSON.stringify(payload)})};

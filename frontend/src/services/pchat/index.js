@@ -1,1 +1,0 @@
-import{request}from"../../lib/http.js";export const pchatApi={list:()=>request("/pchat"),create:payload=>request("/pchat",{method:"POST",body:JSON.stringify(payload)})};

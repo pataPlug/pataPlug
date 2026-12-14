@@ -1,1 +1,0 @@
-import{Navigate,useLocation}from"react-router-dom";import{useAuth}from"../auth/AuthProvider.jsx";export default function ProtectedRoute({children}){const{user,ready}=useAuth(),location=useLocation();if(!ready)return <div className="loading-screen">Loading your account…</div>;return user?children:<Navigate to="/auth" replace state={{from:location.pathname}}/>}

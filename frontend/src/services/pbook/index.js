@@ -1,1 +1,0 @@
-import{request}from"../../lib/http.js";export const pbookApi={list:()=>request("/pbook"),create:payload=>request("/pbook",{method:"POST",body:JSON.stringify(payload)})};

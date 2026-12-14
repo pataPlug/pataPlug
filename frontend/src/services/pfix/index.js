@@ -1,1 +1,0 @@
-import{request}from"../../lib/http.js";export const pfixApi={list:()=>request("/pfix"),create:payload=>request("/pfix",{method:"POST",body:JSON.stringify(payload)})};

@@ -1,1 +1,0 @@
-import{request}from"../../lib/http.js";export const nenvaApi={list:()=>request("/nenva"),create:payload=>request("/nenva",{method:"POST",body:JSON.stringify(payload)})};

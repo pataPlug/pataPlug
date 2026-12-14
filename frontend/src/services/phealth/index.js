@@ -1,1 +1,0 @@
-import{request}from"../../lib/http.js";export const phealthApi={list:()=>request("/phealth"),create:payload=>request("/phealth",{method:"POST",body:JSON.stringify(payload)})};
