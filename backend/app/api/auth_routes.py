@@ -134,7 +134,7 @@ def admin_login(payload: LoginInput, request: Request, response: Response, db: S
     configured_password = os.getenv("ADMIN_PASSWORD", "")
     supplied_email = str(payload.email).strip().lower()
 
-    if not configured_password or len(configured_password) < 12:
+    if not configured_password:
         raise HTTPException(status_code=503, detail="Administrator sign-in is not configured.")
     if supplied_email != configured_email or not secrets.compare_digest(payload.password, configured_password):
         raise HTTPException(status_code=401, detail="Administrator email or password is incorrect.")
