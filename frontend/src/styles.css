@@ -198,3 +198,6 @@ main{max-width:1320px;margin:auto;padding:0 38px}.hero{min-height:485px;display:
  .service-main{display:block;flex:1 1 0%;min-height:0;height:0;width:100%;overflow-y:auto;overflow-x:hidden;padding-bottom:calc(28px + env(safe-area-inset-bottom));overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
  .service-side-menu{flex:0 0 auto;min-height:58px;padding-bottom:calc(7px + env(safe-area-inset-bottom))}
 }
+
+
+.destination-suggestions{position:relative;z-index:8;margin-top:5px;border:1px solid #e9e8ef;border-radius:10px;background:#fff;box-shadow:0 12px 28px #25253216;max-height:230px;overflow-y:auto}.destination-suggestions>p{margin:0;padding:13px 12px;font-size:10px;color:#777786;line-height:1.5}.destination-suggestions>button{width:100%;display:flex;align-items:center;gap:10px;padding:11px 12px;border:0;border-bottom:1px solid #f0eff4;background:#fff;color:#555363;text-align:left;font-size:10px;line-height:1.45}.destination-suggestions>button:last-child{border-bottom:0}.destination-suggestions>button svg{flex:0 0 auto;color:#6d5ce8}.destination-suggestions>button span{min-width:0}.destination-suggestions>button:hover,.destination-suggestions>button:focus{background:#f4f2ff;color:#5142c7;outline:0}
