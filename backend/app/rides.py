@@ -337,6 +337,9 @@ def available_rides(user: User = Depends(roles("driver")), db: Session = Depends
         raise HTTPException(403, "An approved driver who is online is required")
     if profile.latitude is None or profile.longitude is None:
         raise HTTPException(400, "Update your location first")
+    active_trip = db.query(Ride).filter(Ride.driver_id == user.id, Ride.status.in_(("accepted", "arriving", "in_progress"))).first()
+    if active_trip:
+        return []
     rows = db.query(Ride).filter(Ride.status == "requested", Ride.driver_id.is_(None),
                                  Ride.vehicle_type == profile.vehicle_type).order_by(Ride.requested_at.asc()).limit(100).all()
     output = []
@@ -357,6 +360,9 @@ def accept_ride(ride_id: int, user: User = Depends(roles("driver")), db: Session
     ride = db.query(Ride).filter_by(id=ride_id).with_for_update().first()
     if not ride or ride.status != "requested" or ride.driver_id is not None:
         raise HTTPException(409, "This ride is no longer available")
+    active_trip = db.query(Ride).filter(Ride.driver_id == user.id, Ride.status.in_(("accepted", "arriving", "in_progress"))).first()
+    if active_trip:
+        raise HTTPException(409, "Complete your current trip before accepting another ride")
     if ride.vehicle_type != profile.vehicle_type:
         raise HTTPException(400, "This ride requires a different vehicle type")
     distance = haversine_km(profile.latitude or 0, profile.longitude or 0,
@@ -428,7 +434,7 @@ def confirm_cash_collected(ride_id: int, user: User = Depends(roles("driver")), 
 @router.get("/admin/drivers")
 def admin_drivers(user: User = Depends(roles("admin")), db: Session = Depends(db_session)):
     rows = db.query(DriverProfile).order_by(DriverProfile.created_at.desc()).all()
-    return [driver_public(p, db.get(User, p.user_id)) for p in rows]
+    return [{**driver_public(p, db.get(User, p.user_id)), "licence_number": p.licence_number} for p in rows]
 
 
 @router.patch("/admin/drivers/{driver_id}/verification")
