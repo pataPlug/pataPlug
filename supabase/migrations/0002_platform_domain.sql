@@ -154,7 +154,8 @@ create index if not exists requests_customer_created_idx on public.service_reque
 create index if not exists deliveries_customer_idx on public.deliveries(customer_id,created_at desc);
 create index if not exists orders_customer_idx on public.orders(customer_id,created_at desc);
 create index if not exists nenva_user_idx on public.nenva_tasks(user_id,created_at desc);
-alter table public.service_records enable row level security;\nalter table public.profiles enable row level security;
+alter table public.service_records enable row level security;
+alter table public.profiles enable row level security;
 alter table public.providers enable row level security;
 alter table public.listings enable row level security;
 alter table public.service_requests enable row level security;
@@ -173,16 +174,40 @@ begin
   execute format('drop policy if exists owner_access on public.%I',t);
  end loop;
 end $$;
-create policy service_records_owner on public.service_records for all to authenticated using(owner_id=auth.uid()) with check(owner_id=auth.uid());\ncreate policy profile_self on public.profiles for all to authenticated using(id=auth.uid()) with check(id=auth.uid());
+create policy service_records_owner on public.service_records for all to authenticated using(owner_id=auth.uid()) with check(owner_id=auth.uid());
+create policy profile_self on public.profiles for all to authenticated using(id=auth.uid()) with check(id=auth.uid());
 create policy providers_public_read on public.providers for select to anon,authenticated using(active=true);
 create policy providers_owner_write on public.providers for all to authenticated using(owner_id=auth.uid()) with check(owner_id=auth.uid());
 create policy listings_public_read on public.listings for select to anon,authenticated using(available=true);
 create policy listings_owner_write on public.listings for all to authenticated using(provider_id in(select id from public.providers where owner_id=auth.uid())) with check(provider_id in(select id from public.providers where owner_id=auth.uid()));
-create policy requests_customer_access on public.service_requests for all to authenticated using(customer_id=auth.uid() or provider_id in(select id from public.providers where owner_id=auth.uid())) with check(customer_id=auth.uid());
-create policy orders_customer_access on public.orders for all to authenticated using(customer_id=auth.uid() or vendor_id in(select id from public.providers where owner_id=auth.uid())) with check(customer_id=auth.uid());
-create policy order_items_via_order on public.order_items for all to authenticated using(order_id in(select id from public.orders where customer_id=auth.uid() or vendor_id in(select id from public.providers where owner_id=auth.uid()))) with check(order_id in(select id from public.orders where customer_id=auth.uid()));
-create policy rides_owner_access on public.rides for all to authenticated using(customer_id=auth.uid() or driver_id in(select id from public.providers where owner_id=auth.uid())) with check(customer_id=auth.uid());
-create policy deliveries_owner_access on public.deliveries for all to authenticated using(customer_id=auth.uid() or courier_id in(select id from public.providers where owner_id=auth.uid())) with check(customer_id=auth.uid());
+drop policy if exists requests_customer_access on public.service_requests;
+create policy requests_customer_select on public.service_requests for select to authenticated using(customer_id=auth.uid() or provider_id in(select id from public.providers where owner_id=auth.uid()));
+create policy requests_customer_insert on public.service_requests for insert to authenticated with check(customer_id=auth.uid());
+create policy requests_customer_update on public.service_requests for update to authenticated using(customer_id=auth.uid()) with check(customer_id=auth.uid());
+create policy requests_provider_update on public.service_requests for update to authenticated using(provider_id in(select id from public.providers where owner_id=auth.uid())) with check(provider_id in(select id from public.providers where owner_id=auth.uid()));
+
+drop policy if exists orders_customer_access on public.orders;
+create policy orders_customer_select on public.orders for select to authenticated using(customer_id=auth.uid() or vendor_id in(select id from public.providers where owner_id=auth.uid()));
+create policy orders_customer_insert on public.orders for insert to authenticated with check(customer_id=auth.uid());
+create policy orders_customer_update on public.orders for update to authenticated using(customer_id=auth.uid()) with check(customer_id=auth.uid());
+create policy orders_vendor_update on public.orders for update to authenticated using(vendor_id in(select id from public.providers where owner_id=auth.uid())) with check(vendor_id in(select id from public.providers where owner_id=auth.uid()));
+
+drop policy if exists order_items_via_order on public.order_items;
+create policy order_items_read_related on public.order_items for select to authenticated using(order_id in(select id from public.orders where customer_id=auth.uid() or vendor_id in(select id from public.providers where owner_id=auth.uid())));
+create policy order_items_customer_insert on public.order_items for insert to authenticated with check(order_id in(select id from public.orders where customer_id=auth.uid()));
+
+drop policy if exists rides_owner_access on public.rides;
+create policy rides_related_read on public.rides for select to authenticated using(customer_id=auth.uid() or driver_id in(select id from public.providers where owner_id=auth.uid()));
+create policy rides_customer_insert on public.rides for insert to authenticated with check(customer_id=auth.uid());
+create policy rides_customer_update on public.rides for update to authenticated using(customer_id=auth.uid()) with check(customer_id=auth.uid());
+create policy rides_driver_update on public.rides for update to authenticated using(driver_id in(select id from public.providers where owner_id=auth.uid())) with check(driver_id in(select id from public.providers where owner_id=auth.uid()));
+
+drop policy if exists deliveries_owner_access on public.deliveries;
+create policy deliveries_related_read on public.deliveries for select to authenticated using(customer_id=auth.uid() or courier_id in(select id from public.providers where owner_id=auth.uid()));
+create policy deliveries_customer_insert on public.deliveries for insert to authenticated with check(customer_id=auth.uid());
+create policy deliveries_customer_update on public.deliveries for update to authenticated using(customer_id=auth.uid()) with check(customer_id=auth.uid());
+create policy deliveries_courier_update on public.deliveries for update to authenticated using(courier_id in(select id from public.providers where owner_id=auth.uid())) with check(courier_id in(select id from public.providers where owner_id=auth.uid()));
+
 create policy payments_owner_access on public.payment_intents for all to authenticated using(user_id=auth.uid()) with check(user_id=auth.uid());
 create policy conversations_owner_access on public.conversations for all to authenticated using(created_by=auth.uid()) with check(created_by=auth.uid());
 create policy messages_conversation_access on public.messages for all to authenticated using(conversation_id in(select id from public.conversations where created_by=auth.uid())) with check(sender_id=auth.uid() and conversation_id in(select id from public.conversations where created_by=auth.uid()));
