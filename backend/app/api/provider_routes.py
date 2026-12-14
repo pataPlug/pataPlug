@@ -345,7 +345,7 @@ def admin_settlements(limit:int=Query(100,ge=1,le=250),db:Session=Depends(get_db
       p.display_name as vendor_name,p.phone as vendor_phone
       from public.vendor_settlements s join public.providers p on p.id=s.vendor_id
       order by s.created_at desc limit :limit"""),{"limit":limit}).mappings().all()
-    return {"items":[dict(x) for x in rows}
+    return {"items":[dict(x) for x in rows]}
 
 @router.get("/admin/settings")
 def admin_settings(db:Session=Depends(get_db),user=Depends(get_current_user)):
