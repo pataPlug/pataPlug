@@ -132,6 +132,7 @@ class ServiceRequestCreate(BaseModel):
     destination_latitude: float | None = Field(default=None, ge=-90, le=90)
     destination_longitude: float | None = Field(default=None, ge=-180, le=180)
     idempotency_key: str = Field(min_length=8, max_length=100)
+    selected_provider_user_id: str | None = None
 
 class RequestStatusUpdate(BaseModel):
     status: str
@@ -602,8 +603,10 @@ def create_service_request(data: ServiceRequestCreate, authorization: str | None
               AND p.verification_status='approved' AND p.availability_status='available'
               AND p.last_latitude IS NOT NULL AND p.last_longitude IS NOT NULL
               AND p.location_updated_at > NOW()-INTERVAL '10 minutes'
-              AND ({distance}) <= 25"""), {"lat": data.pickup_latitude,
-              "lon": data.pickup_longitude, "code": data.service_code}).mappings().all()
+              AND ({distance}) <= 25
+              AND (:chosen_provider IS NULL OR p.user_id=:chosen_provider)"""), {"lat": data.pickup_latitude,
+              "lon": data.pickup_longitude, "code": data.service_code,
+              "chosen_provider": data.selected_provider_user_id}).mappings().all()
         for offer in offers:
             db.execute(text("""INSERT INTO request_offers(request_id,provider_user_id,
                 estimated_arrival_minutes,quoted_amount_minor,expires_at)
