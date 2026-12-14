@@ -589,31 +589,31 @@ def create_service_request(data: ServiceRequestCreate, authorization: str | None
             "destination": data.destination_label, "dlat": data.destination_latitude,
             "dlon": data.destination_longitude, "idem": data.idempotency_key,
         }).mappings().one()
-    matched = 0
-    if data.pickup_latitude is not None:
-        distance = """(6371 * acos(LEAST(1, GREATEST(-1,
-            cos(radians(:lat)) * cos(radians(p.last_latitude)) *
-            cos(radians(p.last_longitude) - radians(:lon)) +
-            sin(radians(:lat)) * sin(radians(p.last_latitude))
-        ))))"""
-        offers = db.execute(text(f"""SELECT p.user_id,o.base_price_minor,
-            GREATEST(1,CEIL(({distance})/22.0*60))::int AS eta
-            FROM provider_profiles p JOIN provider_offerings o ON o.provider_user_id=p.user_id
-            WHERE o.service_code=:code AND o.is_active=TRUE
-              AND p.verification_status='approved' AND p.availability_status='available'
-              AND p.last_latitude IS NOT NULL AND p.last_longitude IS NOT NULL
-              AND p.location_updated_at > NOW()-INTERVAL '10 minutes'
-              AND ({distance}) <= 25
-              AND (:chosen_provider IS NULL OR p.user_id=:chosen_provider)"""), {"lat": data.pickup_latitude,
-              "lon": data.pickup_longitude, "code": data.service_code,
-              "chosen_provider": data.selected_provider_user_id}).mappings().all()
-        for offer in offers:
-            db.execute(text("""INSERT INTO request_offers(request_id,provider_user_id,
-                estimated_arrival_minutes,quoted_amount_minor,expires_at)
-                VALUES(:rid,:uid,:eta,:price,NOW()+INTERVAL '10 minutes')
-                ON CONFLICT(request_id,provider_user_id) DO NOTHING"""),
-                {"rid": row["id"], "uid": str(offer["user_id"]), "eta": offer["eta"], "price": offer["base_price_minor"]})
-        matched = len(offers)
+        matched = 0
+        if data.pickup_latitude is not None:
+            distance = """(6371 * acos(LEAST(1, GREATEST(-1,
+                cos(radians(:lat)) * cos(radians(p.last_latitude)) *
+                cos(radians(p.last_longitude) - radians(:lon)) +
+                sin(radians(:lat)) * sin(radians(p.last_latitude))
+            ))))"""
+            offers = db.execute(text(f"""SELECT p.user_id,o.base_price_minor,
+                GREATEST(1,CEIL(({distance})/22.0*60))::int AS eta
+                FROM provider_profiles p JOIN provider_offerings o ON o.provider_user_id=p.user_id
+                WHERE o.service_code=:code AND o.is_active=TRUE
+                  AND p.verification_status='approved' AND p.availability_status='available'
+                  AND p.last_latitude IS NOT NULL AND p.last_longitude IS NOT NULL
+                  AND p.location_updated_at > NOW()-INTERVAL '10 minutes'
+                  AND ({distance}) <= 25
+                  AND (:chosen_provider IS NULL OR p.user_id=:chosen_provider)"""), {"lat": data.pickup_latitude,
+                  "lon": data.pickup_longitude, "code": data.service_code,
+                  "chosen_provider": data.selected_provider_user_id}).mappings().all()
+            for offer in offers:
+                db.execute(text("""INSERT INTO request_offers(request_id,provider_user_id,
+                    estimated_arrival_minutes,quoted_amount_minor,expires_at)
+                    VALUES(:rid,:uid,:eta,:price,NOW()+INTERVAL '10 minutes')
+                    ON CONFLICT(request_id,provider_user_id) DO NOTHING"""),
+                    {"rid": row["id"], "uid": str(offer["user_id"]), "eta": offer["eta"], "price": offer["base_price_minor"]})
+            matched = len(offers)
     return {"request": dict(row), "matched_providers": matched, "message": "Request saved and sent to matching providers."}
 
 @app.get("/api/provider/requests")
