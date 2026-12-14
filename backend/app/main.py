@@ -125,6 +125,22 @@ def initialize_database(engine: Engine) -> None:
         )""",
         "CREATE INDEX IF NOT EXISTS idx_public_business_category ON public_business_listings(category_code)",
         "CREATE INDEX IF NOT EXISTS idx_public_business_area ON public_business_listings(county, town)",
+        """CREATE TABLE IF NOT EXISTS service_provider_profiles (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            display_name VARCHAR(180) NOT NULL,
+            service_codes TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+            latitude DOUBLE PRECISION NOT NULL,
+            longitude DOUBLE PRECISION NOT NULL,
+            is_available BOOLEAN NOT NULL DEFAULT FALSE,
+            vehicle_type VARCHAR(80),
+            vehicle_registration VARCHAR(40),
+            rating DOUBLE PRECISION,
+            completed_jobs INTEGER NOT NULL DEFAULT 0,
+            public_status VARCHAR(24) NOT NULL DEFAULT 'pending',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_provider_service_available ON service_provider_profiles USING GIN(service_codes)",
+        "CREATE INDEX IF NOT EXISTS idx_provider_location ON service_provider_profiles(latitude, longitude)",
     ]
     with engine.begin() as connection:
         for statement in statements:
@@ -246,3 +262,41 @@ def list_businesses(
     except Exception as exc:
         logger.exception("Business directory query failed")
         raise HTTPException(status_code=503, detail="Business directory is temporarily unavailable") from exc
+
+
+@app.get("/api/providers/nearby")
+def nearby_providers(
+    latitude: float = Query(..., ge=-90, le=90),
+    longitude: float = Query(..., ge=-180, le=180),
+    service_code: str = Query(default="PDrive", max_length=40),
+    radius_km: float = Query(default=25, gt=0, le=100),
+    limit: int = Query(default=20, ge=1, le=50),
+) -> dict[str, Any]:
+    """Return approved, opted-in providers near a pickup point without exposing home addresses."""
+    engine = getattr(app.state, "engine", None)
+    if engine is None:
+        return {"count": 0, "items": [], "message": "Provider matching is unavailable until the database is connected."}
+    distance = """(6371 * acos(LEAST(1, GREATEST(-1,
+        cos(radians(:latitude)) * cos(radians(latitude)) *
+        cos(radians(longitude) - radians(:longitude)) +
+        sin(radians(:latitude)) * sin(radians(latitude))
+    ))))"""
+    try:
+        with engine.connect() as connection:
+            rows = connection.execute(text(f"""SELECT id::text AS id, display_name, vehicle_type,
+                vehicle_registration, rating, completed_jobs,
+                ROUND(({distance})::numeric, 1)::float AS distance_km,
+                GREATEST(1, CEIL(({distance}) / 22.0 * 60))::int AS eta_minutes
+                FROM service_provider_profiles
+                WHERE public_status = 'approved' AND is_available = TRUE
+                  AND :service_code = ANY(service_codes)
+                  AND ({distance}) <= :radius_km
+                ORDER BY ({distance}) ASC LIMIT :limit"""), {
+                "latitude": latitude, "longitude": longitude, "service_code": service_code,
+                "radius_km": radius_km, "limit": limit,
+            }).mappings().all()
+        return {"count": len(rows), "items": [dict(row) for row in rows],
+                "eta_note": "Arrival times are distance-based estimates, not live traffic navigation."}
+    except Exception as exc:
+        logger.exception("Nearby provider matching failed")
+        raise HTTPException(status_code=503, detail="Nearby provider matching is temporarily unavailable") from exc
