@@ -61,6 +61,7 @@ def my_providers(db:Session=Depends(get_db),user=Depends(get_current_user)):
 def create_listing(provider_id:str,payload:ListingCreate,db:Session=Depends(get_db),user=Depends(get_current_user)):
     provider=db.execute(text("select id,service_key from public.providers where id=:id and owner_id=:uid and active=true"),{"id":provider_id,"uid":user["id"]}).mappings().first()
     if not provider: raise HTTPException(404,"Provider profile not found")
+    if not float(payload.price_kes).is_integer(): raise HTTPException(422,"Listing prices must be whole Kenyan shillings")
     row=db.execute(text("""insert into public.listings(provider_id,service_key,title,description,category,price_kes,price_unit,image_url,metadata,stock_quantity)
       values(:pid,:key,:title,:description,:category,:price,:unit,:image,cast(:metadata as jsonb),:stock)
       returning id,provider_id,service_key,title,description,category,price_kes,price_unit,image_url,available,stock_quantity,created_at"""),
@@ -247,6 +248,7 @@ def update_listing(provider_id:str,listing_id:str,payload:ListingUpdate,db:Sessi
     owned=db.execute(text("select id from public.providers where id=:pid and owner_id=:uid"),{"pid":provider_id,"uid":user["id"]}).first()
     if not owned: raise HTTPException(404,"Provider profile not found")
     values=payload.model_dump(exclude_unset=True)
+    if values.get("price_kes") is not None and not float(values["price_kes"]).is_integer(): raise HTTPException(422,"Listing prices must be whole Kenyan shillings")
     if not values: raise HTTPException(400,"No listing changes supplied")
     allowed={"title","description","price_kes","stock_quantity","available"}
     sets=", ".join(key+"=:"+key for key in values)

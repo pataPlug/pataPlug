@@ -132,6 +132,7 @@ def create_order(payload: OrderCreate, db: Session=Depends(get_db), user=Depends
     lookup={str(x["id"]):x for x in rows}
     subtotal=sum(float(lookup[str(line.listing_id)]["price_kes"] or 0)*line.quantity for line in payload.items)
     if subtotal<=0: raise HTTPException(400,"Items must have valid prices")
+    if not float(subtotal).is_integer(): raise HTTPException(400,"Order totals must be whole Kenyan shillings for M-Pesa checkout")
     try:
         order=db.execute(text("""
           insert into public.orders(customer_id,vendor_id,service_key,subtotal_kes,delivery_address,notes)
