@@ -367,13 +367,27 @@ def update_ride_status(ride_id: int, data: RideStatus, user: User = Depends(me),
         ride.status = "completed"
         ride.completed_at = now
         ride.final_fare = data.final_fare if data.final_fare is not None else ride.estimated_fare
-        ride.payment_status = "paid" if ride.payment_method == "cash" else "unpaid"
+        ride.payment_status = "awaiting_cash" if ride.payment_method == "cash" else "unpaid"
         profile = db.query(DriverProfile).filter_by(user_id=user.id).first()
         if profile:
             profile.completed_rides += 1
     db.commit()
     db.refresh(ride)
     return ride_out(ride, db)
+
+
+@router.post("/{ride_id}/cash-collected")
+def confirm_cash_collected(ride_id: int, user: User = Depends(roles("driver")), db: Session = Depends(db_session)):
+    ride = db.get(Ride, ride_id)
+    if not ride or ride.driver_id != user.id:
+        raise HTTPException(404, "Ride not found")
+    if ride.status != "completed" or ride.payment_method != "cash":
+        raise HTTPException(400, "Cash can only be confirmed for a completed cash ride")
+    if ride.payment_status == "paid":
+        return {"id": ride.id, "payment_status": "paid"}
+    ride.payment_status = "paid"
+    db.commit()
+    return {"id": ride.id, "payment_status": ride.payment_status}
 
 
 @router.get("/admin/drivers")
