@@ -156,7 +156,7 @@ def driver_public(profile, user):
         "plate_number": profile.plate_number, "verification_status": profile.verification_status,
         "is_online": profile.is_online, "latitude": profile.latitude, "longitude": profile.longitude,
         "location_updated_at": profile.location_updated_at.isoformat() if profile.location_updated_at else None,
-        "rating": profile.rating, "completed_rides": profile.completed_rides,
+        "rating": profile.rating if profile.completed_rides > 0 else None, "completed_rides": profile.completed_rides,
         "county": profile.county,
     }
 
@@ -267,7 +267,8 @@ def update_driver_location(data: DriverLocation, user: User = Depends(roles("dri
 
 @router.get("/drivers/nearby")
 def nearby_drivers(lat: float = Query(..., ge=-90, le=90), lon: float = Query(..., ge=-180, le=180),
-                   vehicle_type: str = "boda", radius_km: float = 10, db: Session = Depends(db_session)):
+                   vehicle_type: str = "boda", radius_km: float = 10,
+                   user: User = Depends(me), db: Session = Depends(db_session)):
     if vehicle_type not in VALID_VEHICLES:
         raise HTTPException(400, "Invalid vehicle type")
     profiles = db.query(DriverProfile).join(User, User.id == DriverProfile.user_id).filter(
@@ -281,7 +282,7 @@ def nearby_drivers(lat: float = Query(..., ge=-90, le=90), lon: float = Query(..
         distance = haversine_km(lat, lon, p.latitude, p.longitude)
         if distance <= max(1, min(radius_km, 50)):
             u = db.get(User, p.user_id)
-            results.append({**driver_public(p, u), "distance_km": round(distance, 1)})
+            results.append({"user_id": u.id, "vehicle_type": p.vehicle_type, "vehicle_make": p.vehicle_make, "vehicle_model": p.vehicle_model, "vehicle_color": p.vehicle_color, "distance_km": round(distance, 1)})
     return sorted(results, key=lambda x: x["distance_km"])
 
 
@@ -429,6 +430,18 @@ def confirm_cash_collected(ride_id: int, user: User = Depends(roles("driver")), 
     ride.payment_status = "paid"
     db.commit()
     return {"id": ride.id, "payment_status": ride.payment_status}
+
+
+@router.get("/drivers/earnings")
+def driver_earnings(user: User = Depends(roles("driver")), db: Session = Depends(db_session)):
+    rows = db.query(Ride).filter(Ride.driver_id == user.id, Ride.status == "completed",
+                                 Ride.payment_method == "cash", Ride.payment_status == "paid").order_by(
+                                     Ride.completed_at.desc()).limit(100).all()
+    total = sum(float(r.final_fare or r.estimated_fare) for r in rows)
+    return {"total_earnings_kes": round(total, 2), "paid_rides": len(rows),
+            "recent": [{"ride_id": r.id, "amount": float(r.final_fare or r.estimated_fare),
+                        "completed_at": r.completed_at.isoformat() if r.completed_at else None}
+                       for r in rows[:20]]}
 
 
 @router.get("/admin/drivers")
