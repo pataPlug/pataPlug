@@ -3,7 +3,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.api.service_routes import router as services_router
 from app.api.domain_routes import router as domain_router
-from app.api.provider_routes import router as provider_router
 
 app = FastAPI(
     title=settings.app_name,
@@ -19,7 +18,6 @@ app.add_middleware(
 )
 app.include_router(services_router, prefix=settings.api_v1_prefix)
 app.include_router(domain_router, prefix=settings.api_v1_prefix)
-app.include_router(provider_router, prefix=settings.api_v1_prefix)
 
 @app.get("/health", tags=["health"])
 def health():

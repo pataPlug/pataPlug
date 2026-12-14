@@ -140,3 +140,35 @@ def update_order_status(order_id:str,payload:StatusUpdate,db:Session=Depends(get
     db.execute(text("insert into public.order_events(order_id,actor_id,status,note) values(:id,:uid,:status,:note)"),{"id":order_id,"uid":user["id"],"status":payload.status,"note":payload.note})
     db.commit()
     return dict(row)
+
+
+@router.get("/psend/available")
+def available_deliveries(db:Session=Depends(get_db),user=Depends(get_current_user)):
+    _provider(db,user,"psend")
+    rows=db.execute(text("""select id,tracking_code,pickup_address,delivery_address,parcel_type,created_at
+      from public.deliveries where status='created' and courier_id is null order by created_at asc limit 100""")).mappings().all()
+    return {"items":[dict(x) for x in rows]}
+
+@router.get("/pdrive/available")
+def available_rides(db:Session=Depends(get_db),user=Depends(get_current_user)):
+    _provider(db,user,"pdrive")
+    rows=db.execute(text("""select id,pickup,destination,vehicle_type,created_at
+      from public.rides where status='requested' and driver_id is null order by created_at asc limit 100""")).mappings().all()
+    return {"items":[dict(x) for x in rows]}
+
+@router.get("/vendor/orders")
+def vendor_orders(db:Session=Depends(get_db),user=Depends(get_current_user)):
+    provider=_provider(db,user)
+    if provider["service_key"] not in {"pfood","pmart"}: raise HTTPException(403,"Vendor account required")
+    rows=db.execute(text("""select id,service_key,status,subtotal_kes,delivery_fee_kes,total_kes,delivery_address,notes,created_at
+      from public.orders where vendor_id=:vendor order by created_at desc limit 100"""),{"vendor":provider["id"]}).mappings().all()
+    return {"items":[dict(x) for x in rows]}
+
+@router.get("/vendor/orders/{order_id}/items")
+def vendor_order_items(order_id:str,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    provider=_provider(db,user)
+    if provider["service_key"] not in {"pfood","pmart"}: raise HTTPException(403,"Vendor account required")
+    rows=db.execute(text("""select oi.id,oi.title_snapshot,oi.quantity,oi.unit_price_kes
+      from public.order_items oi join public.orders o on o.id=oi.order_id
+      where o.id=:order and o.vendor_id=:vendor"""),{"order":order_id,"vendor":provider["id"]}).mappings().all()
+    return {"items":[dict(x) for x in rows]}
