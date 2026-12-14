@@ -105,6 +105,38 @@ class HealthResponse(BaseModel):
     version: str
     database: str
 
+class ProviderProfileRequest(BaseModel):
+    public_name: str = Field(min_length=2, max_length=160)
+    bio: str = Field(default="", max_length=2000)
+
+class ProviderOfferingRequest(BaseModel):
+    service_code: str = Field(min_length=2, max_length=40)
+    title: str = Field(min_length=2, max_length=160)
+    description: str = Field(default="", max_length=2000)
+    base_price_minor: int | None = Field(default=None, ge=0)
+
+class ProviderLocationRequest(BaseModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+
+class ProviderAvailabilityRequest(BaseModel):
+    availability_status: str
+
+class ServiceRequestCreate(BaseModel):
+    service_code: str = Field(min_length=2, max_length=40)
+    request_data: dict[str, Any] = Field(default_factory=dict)
+    pickup_label: str | None = Field(default=None, max_length=500)
+    pickup_latitude: float | None = Field(default=None, ge=-90, le=90)
+    pickup_longitude: float | None = Field(default=None, ge=-180, le=180)
+    destination_label: str | None = Field(default=None, max_length=500)
+    destination_latitude: float | None = Field(default=None, ge=-90, le=90)
+    destination_longitude: float | None = Field(default=None, ge=-180, le=180)
+    idempotency_key: str = Field(min_length=8, max_length=100)
+
+class RequestStatusUpdate(BaseModel):
+    status: str
+    note: str = Field(default="", max_length=1000)
+
 def database_url() -> str | None:
     value = os.getenv("DATABASE_URL", "").strip()
     if not value:
@@ -402,6 +434,72 @@ def list_businesses(
         raise HTTPException(status_code=503, detail="Business directory is temporarily unavailable") from exc
 
 
+def _authenticated_user(authorization: str | None) -> tuple[dict[str, Any], str]:
+    claims = _claims(authorization)
+    if claims.get("role") == "admin":
+        raise HTTPException(status_code=403, detail="This action requires a customer or provider account.")
+    return claims, str(claims.get("sub", ""))
+
+def _request_dict(row: Any) -> dict[str, Any]:
+    result = dict(row)
+    if result.get("request_data") is not None and isinstance(result["request_data"], str):
+        result["request_data"] = json.loads(result["request_data"])
+    return result
+
+@app.post("/api/provider/profile")
+def save_provider_profile(data: ProviderProfileRequest, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    claims, user_id = _authenticated_user(authorization)
+    with _account_engine().begin() as db:
+        db.execute(text("""INSERT INTO provider_profiles(user_id, public_name, bio)
+            VALUES(:uid, :name, :bio)
+            ON CONFLICT(user_id) DO UPDATE SET public_name=EXCLUDED.public_name,
+            bio=EXCLUDED.bio, updated_at=NOW()"""), {"uid": user_id, "name": data.public_name.strip(), "bio": data.bio.strip()})
+        db.execute(text("""INSERT INTO user_roles(user_id, role) VALUES(:uid, 'provider')
+            ON CONFLICT DO NOTHING"""), {"uid": user_id})
+        row = db.execute(text("""SELECT public_name,bio,verification_status,availability_status,
+            rating,completed_jobs FROM provider_profiles WHERE user_id=:uid"""), {"uid": user_id}).mappings().one()
+    return {"profile": dict(row), "message": "Provider profile saved. Verification is required before appearing in customer matching."}
+
+@app.post("/api/provider/offerings")
+def add_provider_offering(data: ProviderOfferingRequest, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    _, user_id = _authenticated_user(authorization)
+    with _account_engine().begin() as db:
+        if not db.execute(text("SELECT 1 FROM provider_profiles WHERE user_id=:uid"), {"uid": user_id}).first():
+            raise HTTPException(status_code=409, detail="Create your provider profile first.")
+        if not db.execute(text("SELECT 1 FROM service_categories WHERE code=:code AND is_enabled=TRUE"), {"code": data.service_code}).first():
+            raise HTTPException(status_code=404, detail="Service module not found.")
+        row = db.execute(text("""INSERT INTO provider_offerings(provider_user_id,service_code,title,description,base_price_minor)
+            VALUES(:uid,:code,:title,:description,:price)
+            ON CONFLICT(provider_user_id,service_code,title) DO UPDATE SET
+            description=EXCLUDED.description,base_price_minor=EXCLUDED.base_price_minor,is_active=TRUE
+            RETURNING id::text AS id,service_code,title,description,base_price_minor,currency,is_active"""),
+            {"uid": user_id, "code": data.service_code, "title": data.title.strip(),
+             "description": data.description.strip(), "price": data.base_price_minor}).mappings().one()
+    return {"offering": dict(row)}
+
+@app.patch("/api/provider/location")
+def update_provider_location(data: ProviderLocationRequest, authorization: str | None = Header(default=None)) -> dict[str, str]:
+    _, user_id = _authenticated_user(authorization)
+    with _account_engine().begin() as db:
+        result = db.execute(text("""UPDATE provider_profiles SET last_latitude=:lat,last_longitude=:lon,
+            location_updated_at=NOW(),updated_at=NOW() WHERE user_id=:uid"""),
+            {"lat": data.latitude, "lon": data.longitude, "uid": user_id})
+        if result.rowcount == 0:
+            raise HTTPException(status_code=409, detail="Create your provider profile first.")
+    return {"status": "location_updated"}
+
+@app.patch("/api/provider/availability")
+def update_provider_availability(data: ProviderAvailabilityRequest, authorization: str | None = Header(default=None)) -> dict[str, str]:
+    _, user_id = _authenticated_user(authorization)
+    if data.availability_status not in ("offline", "available", "busy"):
+        raise HTTPException(status_code=422, detail="Availability must be offline, available or busy.")
+    with _account_engine().begin() as db:
+        result = db.execute(text("""UPDATE provider_profiles SET availability_status=:status,updated_at=NOW()
+            WHERE user_id=:uid"""), {"status": data.availability_status, "uid": user_id})
+        if result.rowcount == 0:
+            raise HTTPException(status_code=409, detail="Create your provider profile first.")
+    return {"availability_status": data.availability_status}
+
 @app.get("/api/providers/nearby")
 def nearby_providers(
     latitude: float = Query(..., ge=-90, le=90),
@@ -410,31 +508,143 @@ def nearby_providers(
     radius_km: float = Query(default=25, gt=0, le=100),
     limit: int = Query(default=20, ge=1, le=50),
 ) -> dict[str, Any]:
-    """Return approved, opted-in providers near a pickup point without exposing home addresses."""
+    """Find verified providers who opted into availability, using current provider GPS."""
     engine = getattr(app.state, "engine", None)
     if engine is None:
-        return {"count": 0, "items": [], "message": "Provider matching is unavailable until the database is connected."}
+        raise HTTPException(status_code=503, detail="Provider matching requires the platform database.")
     distance = """(6371 * acos(LEAST(1, GREATEST(-1,
-        cos(radians(:latitude)) * cos(radians(latitude)) *
-        cos(radians(longitude) - radians(:longitude)) +
-        sin(radians(:latitude)) * sin(radians(latitude))
+        cos(radians(:latitude)) * cos(radians(p.last_latitude)) *
+        cos(radians(p.last_longitude) - radians(:longitude)) +
+        sin(radians(:latitude)) * sin(radians(p.last_latitude))
     ))))"""
     try:
-        with engine.connect() as connection:
-            rows = connection.execute(text(f"""SELECT id::text AS id, display_name, vehicle_type,
-                vehicle_registration, rating, completed_jobs,
-                ROUND(({distance})::numeric, 1)::float AS distance_km,
-                GREATEST(1, CEIL(({distance}) / 22.0 * 60))::int AS eta_minutes
-                FROM service_provider_profiles
-                WHERE public_status = 'approved' AND is_available = TRUE
-                  AND :service_code = ANY(service_codes)
-                  AND ({distance}) <= :radius_km
+        with engine.connect() as db:
+            rows = db.execute(text(f"""SELECT p.user_id::text AS id,p.public_name AS display_name,
+                p.rating,p.completed_jobs,o.id::text AS offering_id,o.title AS service_title,
+                o.base_price_minor,o.currency,
+                ROUND(({distance})::numeric,1)::float AS distance_km,
+                GREATEST(1,CEIL(({distance})/22.0*60))::int AS eta_minutes
+                FROM provider_profiles p JOIN provider_offerings o ON o.provider_user_id=p.user_id
+                WHERE p.verification_status='approved' AND p.availability_status='available'
+                AND o.is_active=TRUE AND o.service_code=:service_code
+                AND p.last_latitude IS NOT NULL AND p.last_longitude IS NOT NULL
+                AND p.location_updated_at > NOW()-INTERVAL '10 minutes'
+                AND ({distance}) <= :radius_km
                 ORDER BY ({distance}) ASC LIMIT :limit"""), {
                 "latitude": latitude, "longitude": longitude, "service_code": service_code,
                 "radius_km": radius_km, "limit": limit,
             }).mappings().all()
         return {"count": len(rows), "items": [dict(row) for row in rows],
-                "eta_note": "Arrival times are distance-based estimates, not live traffic navigation."}
+                "eta_note": "Distance-based estimate only; live traffic routing is not configured."}
     except Exception as exc:
         logger.exception("Nearby provider matching failed")
-        raise HTTPException(status_code=503, detail="Nearby provider matching is temporarily unavailable") from exc
+        raise HTTPException(status_code=503, detail="Nearby provider matching is temporarily unavailable.") from exc
+
+@app.post("/api/requests")
+def create_service_request(data: ServiceRequestCreate, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    _, user_id = _authenticated_user(authorization)
+    if (data.pickup_latitude is None) != (data.pickup_longitude is None):
+        raise HTTPException(status_code=422, detail="Provide both pickup coordinates.")
+    if (data.destination_latitude is None) != (data.destination_longitude is None):
+        raise HTTPException(status_code=422, detail="Provide both destination coordinates.")
+    with _account_engine().begin() as db:
+        if not db.execute(text("SELECT 1 FROM service_categories WHERE code=:code AND is_enabled=TRUE"), {"code": data.service_code}).first():
+            raise HTTPException(status_code=404, detail="Service module not found.")
+        row = db.execute(text("""INSERT INTO service_requests(customer_user_id,service_code,request_data,
+            pickup_label,pickup_latitude,pickup_longitude,destination_label,destination_latitude,
+            destination_longitude,idempotency_key)
+            VALUES(:uid,:code,CAST(:payload AS jsonb),:pickup,:plat,:plon,:destination,:dlat,:dlon,:idem)
+            ON CONFLICT(customer_user_id,idempotency_key) DO UPDATE SET idempotency_key=EXCLUDED.idempotency_key
+            RETURNING id::text AS id,reference,service_code,status,created_at"""), {
+            "uid": user_id, "code": data.service_code, "payload": json.dumps(data.request_data),
+            "pickup": data.pickup_label, "plat": data.pickup_latitude, "plon": data.pickup_longitude,
+            "destination": data.destination_label, "dlat": data.destination_latitude,
+            "dlon": data.destination_longitude, "idem": data.idempotency_key,
+        }).mappings().one()
+    return {"request": dict(row), "message": "Request saved."}
+
+@app.get("/api/requests")
+def list_my_requests(authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    claims, user_id = _authenticated_user(authorization)
+    with _account_engine().connect() as db:
+        rows = db.execute(text("""SELECT r.id::text AS id,r.reference,r.service_code,r.request_data,
+            r.pickup_label,r.destination_label,r.status,r.quoted_amount_minor,r.currency,
+            r.created_at,r.updated_at,p.public_name AS provider_name
+            FROM service_requests r LEFT JOIN provider_profiles p ON p.user_id=r.assigned_provider_user_id
+            WHERE r.customer_user_id=:uid OR r.assigned_provider_user_id=:uid
+            ORDER BY r.created_at DESC LIMIT 100"""), {"uid": user_id}).mappings().all()
+    return {"count": len(rows), "items": [_request_dict(row) for row in rows]}
+
+@app.post("/api/provider/requests/{request_id}/accept")
+def accept_service_request(request_id: str, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    _, user_id = _authenticated_user(authorization)
+    with _account_engine().begin() as db:
+        profile = db.execute(text("SELECT verification_status,availability_status FROM provider_profiles WHERE user_id=:uid FOR UPDATE"), {"uid": user_id}).mappings().first()
+        if not profile or profile["verification_status"] != "approved" or profile["availability_status"] != "available":
+            raise HTTPException(status_code=403, detail="Only verified, available providers can accept requests.")
+        request = db.execute(text("SELECT id::text AS id,status,customer_user_id::text AS customer_id FROM service_requests WHERE id=:rid FOR UPDATE"), {"rid": request_id}).mappings().first()
+        if not request:
+            raise HTTPException(status_code=404, detail="Request not found.")
+        if request["status"] not in ("searching","offered"):
+            raise HTTPException(status_code=409, detail="This request is no longer available.")
+        offering = db.execute(text("""SELECT 1 FROM provider_offerings o JOIN service_requests r ON r.service_code=o.service_code
+            WHERE o.provider_user_id=:uid AND r.id=:rid AND o.is_active=TRUE"""), {"uid": user_id, "rid": request_id}).first()
+        if not offering:
+            raise HTTPException(status_code=403, detail="You do not offer this service.")
+        db.execute(text("""UPDATE service_requests SET assigned_provider_user_id=:uid,status='accepted',
+            updated_at=NOW() WHERE id=:rid"""), {"uid": user_id, "rid": request_id})
+        db.execute(text("""INSERT INTO request_status_events(request_id,actor_user_id,from_status,to_status,note)
+            VALUES(:rid,:uid,:old,'accepted','Provider accepted the request.')"""),
+            {"rid": request_id, "uid": user_id, "old": request["status"]})
+        db.execute(text("""UPDATE provider_profiles SET availability_status='busy',updated_at=NOW() WHERE user_id=:uid"""), {"uid": user_id})
+    return {"request_id": request_id, "status": "accepted"}
+
+@app.patch("/api/requests/{request_id}/status")
+def update_request_status(request_id: str, data: RequestStatusUpdate, authorization: str | None = Header(default=None)) -> dict[str, str]:
+    claims, user_id = _authenticated_user(authorization)
+    allowed_provider = {"accepted": {"arriving","in_progress","completed"}}
+    allowed_customer = {"searching": {"cancelled"}, "offered": {"cancelled"}, "accepted": {"cancelled"}}
+    with _account_engine().begin() as db:
+        row = db.execute(text("""SELECT id::text AS id,customer_user_id::text AS customer_id,
+            assigned_provider_user_id::text AS provider_id,status FROM service_requests WHERE id=:rid FOR UPDATE"""),
+            {"rid": request_id}).mappings().first()
+        if not row:
+            raise HTTPException(status_code=404, detail="Request not found.")
+        if row["customer_id"] == user_id:
+            allowed = allowed_customer
+        elif row["provider_id"] == user_id:
+            allowed = allowed_provider
+        else:
+            raise HTTPException(status_code=403, detail="You cannot update this request.")
+        if data.status not in allowed.get(row["status"], set()):
+            raise HTTPException(status_code=409, detail=f"Cannot move a request from {row['status']} to {data.status}.")
+        db.execute(text("""UPDATE service_requests SET status=:status,updated_at=NOW(),
+            completed_at=CASE WHEN :status='completed' THEN NOW() ELSE completed_at END WHERE id=:rid"""),
+            {"status": data.status, "rid": request_id})
+        db.execute(text("""INSERT INTO request_status_events(request_id,actor_user_id,from_status,to_status,note)
+            VALUES(:rid,:uid,:old,:new,:note)"""), {"rid": request_id, "uid": user_id,
+            "old": row["status"], "new": data.status, "note": data.note.strip()})
+        if data.status in ("completed","cancelled"):
+            db.execute(text("""UPDATE provider_profiles SET availability_status='available',
+                completed_jobs=completed_jobs+CASE WHEN :status='completed' THEN 1 ELSE 0 END,
+                updated_at=NOW() WHERE user_id=:uid"""), {"status": data.status, "uid": row["provider_id"]})
+    return {"request_id": request_id, "status": data.status}
+
+@app.get("/")
+def root() -> dict[str, str]:
+    return {"name": "PataPlug API", "status": "running", "docs": "/docs"}
+
+@app.get("/api/health", response_model=HealthResponse)
+def health() -> HealthResponse:
+    engine = getattr(app.state, "engine", None)
+    if engine is None:
+        db_state = "not_configured" if not os.getenv("DATABASE_URL") else "unavailable"
+    else:
+        try:
+            with engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+            db_state = "connected"
+        except Exception:
+            db_state = "unavailable"
+    return HealthResponse(status="ok" if db_state in ("connected", "not_configured") else "degraded",
+        service="PataPlug API", version="1.2.0", database=db_state)
