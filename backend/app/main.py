@@ -176,6 +176,14 @@ def initialize_database(engine: Engine) -> None:
             if not migration_path.is_file():
                 raise RuntimeError(f"Required platform migration is missing: {migration_path}")
             migration_sql = migration_path.read_text(encoding="utf-8")
+            # The migration runner executes statements individually, so remove
+            # full-line SQL comments before splitting on semicolons. Otherwise
+            # a comment immediately before CREATE TABLE is sent to PostgreSQL
+            # as part of the SQL statement and causes initialization to fail.
+            migration_sql = "\n".join(
+                line for line in migration_sql.splitlines()
+                if not line.lstrip().startswith("--")
+            )
             for statement in migration_sql.split(";"):
                 if statement.strip():
                     connection.execute(text(statement))
