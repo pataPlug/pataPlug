@@ -40,6 +40,7 @@ def _user_payload(row):
 
 
 def _new_session(db: Session, user_id: str, request: Request, response: Response):
+    signing_secret = session_secret()
     now = datetime.now(timezone.utc)
     expires = now + timedelta(hours=SESSION_HOURS)
     session_id = secrets.token_urlsafe(32)
@@ -59,7 +60,7 @@ def _new_session(db: Session, user_id: str, request: Request, response: Response
     db.commit()
     token = jwt.encode(
         {"sub": user_id, "jti": session_id, "iat": now, "exp": expires},
-        session_secret(),
+        signing_secret,
         algorithm=SESSION_ALGORITHM,
     )
     forwarded_proto = request.headers.get("x-forwarded-proto", "")
