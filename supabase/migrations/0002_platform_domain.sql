@@ -1,6 +1,18 @@
 -- PataPlug production domain schema. Apply once in Supabase SQL Editor.
 create extension if not exists pgcrypto;
 create extension if not exists postgis;
+create table if not exists public.service_records (
+ id uuid primary key default gen_random_uuid(),
+ service_key text not null check(service_key in ('pdrive','pfood','psend','pmart','ppay','pfix','pstay','pbook','pchat','pevents','phome','pwork','plearn','ptravel','phealth','nenva')),
+ owner_id uuid not null references auth.users(id) on delete cascade,
+ title text not null,
+ description text,
+ status text not null default 'received' check(status in ('received','accepted','in_progress','completed','cancelled')),
+ metadata jsonb not null default '{}',
+ created_at timestamptz not null default now(),
+ updated_at timestamptz not null default now()
+);
+create index if not exists service_records_owner_idx on public.service_records(owner_id,service_key,created_at desc);
 create table if not exists public.profiles (
  id uuid primary key references auth.users(id) on delete cascade,
  full_name text not null default '',
@@ -142,7 +154,7 @@ create index if not exists requests_customer_created_idx on public.service_reque
 create index if not exists deliveries_customer_idx on public.deliveries(customer_id,created_at desc);
 create index if not exists orders_customer_idx on public.orders(customer_id,created_at desc);
 create index if not exists nenva_user_idx on public.nenva_tasks(user_id,created_at desc);
-alter table public.profiles enable row level security;
+alter table public.service_records enable row level security;\nalter table public.profiles enable row level security;
 alter table public.providers enable row level security;
 alter table public.listings enable row level security;
 alter table public.service_requests enable row level security;
@@ -161,7 +173,7 @@ begin
   execute format('drop policy if exists owner_access on public.%I',t);
  end loop;
 end $$;
-create policy profile_self on public.profiles for all to authenticated using(id=auth.uid()) with check(id=auth.uid());
+create policy service_records_owner on public.service_records for all to authenticated using(owner_id=auth.uid()) with check(owner_id=auth.uid());\ncreate policy profile_self on public.profiles for all to authenticated using(id=auth.uid()) with check(id=auth.uid());
 create policy providers_public_read on public.providers for select to anon,authenticated using(active=true);
 create policy providers_owner_write on public.providers for all to authenticated using(owner_id=auth.uid()) with check(owner_id=auth.uid());
 create policy listings_public_read on public.listings for select to anon,authenticated using(available=true);
