@@ -81,6 +81,17 @@ class DriverRegister(BaseModel):
     county: str = Field(min_length=2, max_length=100)
 
 
+class DriverApply(BaseModel):
+    phone: str = Field(min_length=7, max_length=30)
+    vehicle_type: str
+    vehicle_make: str = Field(min_length=1, max_length=100)
+    vehicle_model: str = Field(min_length=1, max_length=100)
+    vehicle_color: str = Field(min_length=1, max_length=50)
+    plate_number: str = Field(min_length=3, max_length=30)
+    licence_number: str = Field(min_length=3, max_length=80)
+    county: str = Field(min_length=2, max_length=100)
+
+
 class RideRequest(BaseModel):
     vehicle_type: str = "boda"
     pickup_address: str = Field(min_length=3, max_length=255)
@@ -194,6 +205,30 @@ def register_driver(data: DriverRegister, db: Session = Depends(db_session)):
     db.refresh(user)
     return {"access_token": token(user), "user": user_out(user),
             "driver": driver_public(profile, user),
+            "message": "Driver application received. Your account must be verified before you can go online."}
+
+
+@router.post("/drivers/apply")
+def apply_as_driver(data: DriverApply, user: User = Depends(me), db: Session = Depends(db_session)):
+    if user.role != "customer":
+        raise HTTPException(400, "Only a customer account can apply for driver access. Use a separate driver account for other account types.")
+    if db.query(DriverProfile).filter_by(user_id=user.id).first():
+        raise HTTPException(409, "A driver application already exists for this account")
+    if data.vehicle_type not in VALID_VEHICLES:
+        raise HTTPException(400, "Choose a supported vehicle type")
+    plate = data.plate_number.strip().upper()
+    if db.query(DriverProfile).filter(func.upper(DriverProfile.plate_number) == plate).first():
+        raise HTTPException(409, "This vehicle registration is already in use")
+    user.role = "driver"
+    profile = DriverProfile(user_id=user.id, phone=data.phone.strip(), vehicle_type=data.vehicle_type,
+        vehicle_make=data.vehicle_make.strip(), vehicle_model=data.vehicle_model.strip(),
+        vehicle_color=data.vehicle_color.strip(), plate_number=plate,
+        licence_number=data.licence_number.strip(), county=data.county.strip(),
+        verification_status="pending", is_online=False)
+    db.add(profile)
+    db.commit()
+    db.refresh(profile)
+    return {"user": user_out(user), "driver": driver_public(profile, user),
             "message": "Driver application received. Your account must be verified before you can go online."}
 
 
