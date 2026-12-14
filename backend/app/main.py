@@ -333,3 +333,8 @@ from .mpesa import router as mpesa_router
 app.include_router(mpesa_router)
 from .nenva import router as nenva_router
 app.include_router(nenva_router)
+
+
+# Register the complete ride-hailing API after the core models and dependencies exist.
+from app.rides import router as rides_router
+app.include_router(rides_router)
