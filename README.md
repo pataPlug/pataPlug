@@ -26,6 +26,7 @@ Apply the SQL migrations in this order using the Supabase SQL Editor (or Supabas
 6. `supabase/migrations/202612140005_order_payment_lifecycle.sql`
 7. `supabase/migrations/202612140006_vendor_inventory.sql`
 8. `supabase/migrations/202612140007_security_hardening.sql`
+9. `supabase/migrations/202612140008_vendor_settlements.sql`
 
 The SQL files are idempotent where practical, but inspect the Supabase migration history before re-running any migration on a database that already contains platform tables.
 
@@ -59,4 +60,4 @@ Providers register through `/provider`. Administrators can activate or deactivat
 
 ### 5. No SMS
 
-SMS providers, SMS credentials and SMS workflows are intentionally not included.
+SMS providers, SMS credentials and SMS workflows are intentionally not included. Vendor settlement records are created after verified order payments; automatic Safaricom B2C disbursement is not enabled until the business has the required Daraja B2C approval and credentials.
