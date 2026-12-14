@@ -1,1 +1,75 @@
-import{useEffect,useState}from"react";import{request}from"../lib/http.js";import{workflows}from"../config/serviceWorkflows.js";import{ClipboardList,RefreshCw,PackageCheck}from"lucide-react";export default function ServiceWorkspace({service}){const config=workflows[service.id]||{heading:"Create a request",fields:[]};const[items,setItems]=useState([]),[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(""),[values,setValues]=useState({});async function load(){setLoading(true);setError("");try{setItems((await request("/services/"+service.id)).items||[])}catch(e){setError(e.message)}finally{setLoading(false)}}useEffect(()=>{load()},[service.id]);function setField(k,v){setValues(old=>({...old,[k]:v}))}async function create(e){e.preventDefault();setSaving(true);setError("");const metadata={...values};const title=values.task||values.event||values.opportunity||values.subject||values.service||values.items||config.heading;const description=Object.entries(values).map(([k,v])=>k.replaceAll("_"," ")+": "+v).join("\n");try{await request("/services/"+service.id,{method:"POST",body:JSON.stringify({title:String(title).slice(0,180),description,metadata})});setValues({});await load()}catch(e){setError(e.message)}finally{setSaving(false)}}async function changeStatus(item,status){try{await request("/services/"+service.id+"/"+item.id,{method:"PATCH",body:JSON.stringify({status})});await load()}catch(e){setError(e.message)}}return <section className="workspace-panel"><div className="section-heading"><div><h2>{config.heading}</h2><p>Complete the details below. Your request is saved to your account.</p></div><button className="icon-button" onClick={load} aria-label="Refresh"><RefreshCw size={17}/></button></div><form className="request-form" onSubmit={create}><div className="request-fields">{config.fields.map(([key,label,type,options])=><label key={key} className={type==="textarea"?"field-wide":""}>{label}{type==="select"?<select required value={values[key]||""} onChange={e=>setField(key,e.target.value)}><option value="">Choose…</option>{options.map(o=><option key={o}>{o}</option>)}</select>:type==="textarea"?<textarea rows="3" value={values[key]||""} onChange={e=>setField(key,e.target.value)}/>:<input required={["pickup","destination","delivery_address","task"].includes(key)} type={type||"text"} value={values[key]||""} onChange={e=>setField(key,e.target.value)} placeholder={label}/>}</label>)}</div><button className="primary-button" disabled={saving}>{saving?"Saving…":"Submit request"}</button></form>{error&&<p className="error-text">{error}</p>}<div className="section-heading activity-heading"><div><h2>Your activity</h2><p>Requests and their current status.</p></div></div>{loading?<p className="muted">Loading…</p>:items.length===0?<div className="empty-state"><ClipboardList size={28}/><b>No requests yet</b><span>Your submitted requests will appear here.</span></div>:<div className="activity-list">{items.map(x=><article key={x.id} className="activity-row"><div><b>{x.title}</b><p>{x.description}</p><small>{new Date(x.created_at).toLocaleString()}</small></div><div className="activity-status"><span className={"status status-"+x.status}>{x.status?.replaceAll("_"," ")}</span>{!["completed","cancelled"].includes(x.status)&&<button className="complete-button" onClick={()=>changeStatus(x,"cancelled")}>Cancel</button>}</div></article>)}</div>}</section>}
+import { useEffect, useState } from "react";
+import { request } from "../lib/http.js";
+import { workflows } from "../config/serviceWorkflows.js";
+import { ClipboardList, RefreshCw, PackageCheck, MapPin } from "lucide-react";
+
+export default function ServiceWorkspace({ service }) {
+  const config = workflows[service.id] || { heading: "Create a request", fields: [] };
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [values, setValues] = useState({});
+  const [notice, setNotice] = useState("");
+
+  const endpoint = service.id === "psend" ? "/psend/shipments"
+    : service.id === "pdrive" ? "/pdrive/rides"
+    : "/services/" + service.id;
+
+  async function load() {
+    setLoading(true); setError("");
+    try {
+      const data = await request(endpoint);
+      setItems(data.items || []);
+    } catch (e) { setError(e.message); }
+    finally { setLoading(false); }
+  }
+  useEffect(() => { load(); }, [service.id]);
+
+  function setField(key, value) {
+    setValues(old => ({ ...old, [key]: value }));
+  }
+
+  async function create(e) {
+    e.preventDefault(); setSaving(true); setError(""); setNotice("");
+    let body;
+    if (service.id === "psend") {
+      body = {
+        sender_name: values.sender_name, sender_phone: values.sender_phone,
+        pickup_address: values.pickup_address, recipient_name: values.recipient_name,
+        recipient_phone: values.recipient_phone, delivery_address: values.delivery_address,
+        parcel_type: values.parcel_type, instructions: values.instructions || null
+      };
+    } else if (service.id === "pdrive") {
+      const map = { "Taxi": "taxi", "Boda boda": "boda", "Tuk-tuk": "tuk_tuk", "Car hire": "car_hire" };
+      body = { pickup: values.pickup, destination: values.destination, vehicle_type: map[values.vehicle_type] || values.vehicle_type };
+    } else {
+      const title = values.task || values.event || values.opportunity || values.subject || values.service || values.items || config.heading;
+      body = { title: String(title).slice(0, 180), description: Object.entries(values).map(([k,v]) => k.replaceAll("_"," ") + ": " + v).join("\n"), metadata: values };
+    }
+    try {
+      const result = await request(endpoint, { method: "POST", body: JSON.stringify(body) });
+      setValues({});
+      setNotice(service.id === "psend" ? "Shipment created. Tracking code: " + result.tracking_code : service.id === "pdrive" ? "Ride request submitted." : "Request saved.");
+      await load();
+    } catch (e) { setError(e.message); }
+    finally { setSaving(false); }
+  }
+
+  return <section className="workspace-panel">
+    <div className="section-heading"><div><h2>{config.heading}</h2><p>Enter the details below. Your activity is saved to your account.</p></div><button className="icon-button" onClick={load} aria-label="Refresh"><RefreshCw size={17}/></button></div>
+    <form className="request-form" onSubmit={create}>
+      <div className="request-fields">{config.fields.map(([key,label,type,options]) =>
+        <label key={key} className={type === "textarea" ? "field-wide" : ""}>{label}
+          {type === "select" ? <select required value={values[key] || ""} onChange={e => setField(key,e.target.value)}><option value="">Choose…</option>{options.map(o => <option key={o}>{o}</option>)}</select>
+          : type === "textarea" ? <textarea rows="3" value={values[key] || ""} onChange={e => setField(key,e.target.value)} placeholder={label}/>
+          : <input required type={type || "text"} value={values[key] || ""} onChange={e => setField(key,e.target.value)} placeholder={label}/>}
+        </label>)}</div>
+      <button className="primary-button" disabled={saving}>{saving ? "Submitting…" : service.id === "psend" ? "Create shipment" : service.id === "pdrive" ? "Request ride" : "Submit request"}</button>
+    </form>
+    {notice && <p className="success-text">{notice}</p>}{error && <p className="error-text">{error}</p>}
+    <div className="section-heading activity-heading"><div><h2>Your activity</h2><p>Requests and their current status.</p></div></div>
+    {loading ? <p className="muted">Loading…</p> : items.length === 0 ? <div className="empty-state"><ClipboardList size={28}/><b>No activity yet</b><span>Your submitted requests will appear here.</span></div>
+    : <div className="activity-list">{items.map(x => <article key={x.id} className="activity-row"><div><b>{x.tracking_code ? "Shipment " + x.tracking_code : x.title || (x.pickup + " → " + x.destination)}</b><p>{x.description || x.delivery_address || (x.pickup && x.destination ? x.pickup + " to " + x.destination : "")}</p><small>{new Date(x.created_at).toLocaleString()}</small>{x.tracking_code && <small className="tracking-label"><MapPin size={12}/> Tracking: {x.tracking_code}</small>}</div><div className="activity-status"><span className={"status status-" + (x.status || "pending")}>{(x.status || "pending").replaceAll("_"," ")}</span></div></article>)}</div>}
+  </section>;
+}
