@@ -56,7 +56,7 @@ create policy nenva_owner_read on public.nenva_tasks for select to authenticated
 -- Prevent profile role changes even if a broad update policy is added later.
 create or replace function public.guard_profile_role() returns trigger language plpgsql security definer set search_path=public as $$
 begin
-  if current_user not in ('postgres','service_role','supabase_admin') then
+  if auth.uid() is not null then
     if tg_op='INSERT' then new.role:='customer';
     elsif new.role is distinct from old.role then raise exception 'Profile role changes require trusted server access'; end if;
   end if;
@@ -68,7 +68,7 @@ create trigger guard_profile_role_trigger before insert or update on public.prof
 -- Prevent user-controlled payment state changes through the Supabase client.
 create or replace function public.guard_payment_state() returns trigger language plpgsql security definer set search_path=public as $$
 begin
-  if current_user not in ('postgres','service_role','supabase_admin') then
+  if auth.uid() is not null then
     if tg_op='INSERT' then new.status:='created'; new.provider:='mpesa'; new.provider_reference:=null;
     elsif new.status is distinct from old.status or new.provider_reference is distinct from old.provider_reference or new.amount_kes is distinct from old.amount_kes or new.user_id is distinct from old.user_id then
       raise exception 'Payment state is controlled by PataPlug server';
@@ -82,7 +82,7 @@ create trigger guard_payment_state_trigger before insert or update on public.pay
 -- A customer cannot create a paid order or alter its payment totals directly.
 create or replace function public.guard_order_payment_state() returns trigger language plpgsql security definer set search_path=public as $$
 begin
-  if current_user not in ('postgres','service_role','supabase_admin') then
+  if auth.uid() is not null then
     if tg_op='INSERT' then new.payment_status:='unpaid'; new.paid_at:=null;
     elsif new.payment_status is distinct from old.payment_status or new.paid_at is distinct from old.paid_at or
       new.customer_id is distinct from old.customer_id or new.vendor_id is distinct from old.vendor_id or
