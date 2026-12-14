@@ -3,6 +3,8 @@ import { request } from "../lib/http.js";
 import { workflows } from "../config/serviceWorkflows.js";
 import { ClipboardList, RefreshCw, MapPin } from "lucide-react";
 import NenvaChat from "./NenvaChat.jsx";
+import PPayCheckout from "../services/ppay/Checkout.jsx";
+import MarketplaceWorkspace from "../services/marketplace/MarketplaceWorkspace.jsx";
 
 export default function ServiceWorkspace({ service }) {
   const [items, setItems] = useState([]);
@@ -54,6 +56,8 @@ export default function ServiceWorkspace({ service }) {
   }
 
   if (service.id === "nenva") return <NenvaChat />;
+  if (service.id === "ppay") return <PPayCheckout />;
+  if (service.id === "pfood" || service.id === "pmart") return <MarketplaceWorkspace serviceKey={service.id} />;
 
   return <section className="workspace-panel">
     <div className="section-heading"><div><h2>{config.heading}</h2><p>Enter the details below. Your activity is saved to your account.</p></div><button type="button" className="icon-button" onClick={load} aria-label="Refresh"><RefreshCw size={17}/></button></div>

@@ -1,0 +1,9 @@
+import {useEffect,useState} from "react";
+import {request} from "../lib/http.js";
+import {ShieldCheck,RefreshCw,Users,Store,ShoppingBag,CarFront,Truck} from "lucide-react";
+export default function AdminPage(){const [stats,setStats]=useState(null),[providers,setProviders]=useState([]),[error,setError]=useState("");
+ async function load(){setError("");try{const [s,p]=await Promise.all([request("/admin/overview"),request("/admin/providers")]);setStats(s);setProviders(p.items||[])}catch(e){setError(e.message)}}
+ useEffect(()=>{load()},[]);
+ async function toggle(id,active){try{await request("/admin/providers/"+id+"/status?active="+active,{method:"PATCH"});await load()}catch(e){setError(e.message)}}
+ return <main className="portal-page"><div className="portal-heading"><p className="eyebrow">PLATFORM CONTROL</p><h1>Admin console</h1><p>Platform operations, provider oversight and transaction monitoring.</p></div>{error&&<p className="error-text">{error}</p>}<div className="section-heading"><h2>Overview</h2><button className="icon-button" onClick={load}><RefreshCw size={16}/></button></div>{stats&&<div className="admin-stats">{Object.entries(stats).map(([k,v])=><article className="admin-stat" key={k}><span>{k.replaceAll("_"," ")}</span><b>{k.endsWith("_kes")?"KSh "+Number(v).toLocaleString("en-KE"):Number(v).toLocaleString("en-KE")}</b></article>)}</div>}<section className="workspace-panel"><h2><Store/> Registered providers</h2>{providers.map(p=><article className="activity-row" key={p.id}><div><b>{p.display_name}</b><p>{p.service_key} · {p.county} · {p.phone}</p><small>{p.owner_email}</small></div><button className="secondary-button" onClick={()=>toggle(p.id,!p.active)}>{p.active?"Deactivate":"Activate"}</button></article>)}</section></main>;
+}
