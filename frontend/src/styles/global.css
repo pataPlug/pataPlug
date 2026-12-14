@@ -40,3 +40,5 @@
 .activity-row p{overflow-wrap:anywhere}
 @media(max-width:760px){.portal-grid{grid-template-columns:1fr}.market-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.market-card img,.market-placeholder{height:110px}.market-card-body{padding:10px}.market-card-body b{font-size:14px}.activity-row{align-items:flex-start;flex-wrap:wrap}}
 @media(max-width:420px){.market-grid{grid-template-columns:1fr}}
+
+.nenva-proposal{border:1px solid #cbded0;background:#f5faf6;border-radius:14px;padding:16px;margin:12px 0;display:grid;gap:8px}.nenva-proposal p{margin:0}.proposal-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}
