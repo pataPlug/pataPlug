@@ -547,7 +547,7 @@ def nearby_providers(
     ))))"""
     try:
         with engine.connect() as db:
-            rows = db.execute(text(f"""SELECT p.user_id::text AS id,p.public_name AS display_name,
+            rows = db.execute(text(f"""SELECT DISTINCT ON (p.user_id) p.user_id::text AS id,p.public_name AS display_name,
                 p.rating,p.completed_jobs,o.id::text AS offering_id,o.title AS service_title,
                 o.base_price_minor,o.currency,
                 ROUND(({distance})::numeric,1)::float AS distance_km,
@@ -558,7 +558,7 @@ def nearby_providers(
                 AND p.last_latitude IS NOT NULL AND p.last_longitude IS NOT NULL
                 AND p.location_updated_at > NOW()-INTERVAL '10 minutes'
                 AND ({distance}) <= :radius_km
-                ORDER BY ({distance}) ASC LIMIT :limit"""), {
+                ORDER BY p.user_id,({distance}) ASC LIMIT :limit"""), {
                 "latitude": latitude, "longitude": longitude, "service_code": service_code,
                 "radius_km": radius_km, "limit": limit,
             }).mappings().all()
@@ -596,7 +596,7 @@ def create_service_request(data: ServiceRequestCreate, authorization: str | None
                 cos(radians(p.last_longitude) - radians(:lon)) +
                 sin(radians(:lat)) * sin(radians(p.last_latitude))
             ))))"""
-            offers = db.execute(text(f"""SELECT p.user_id,o.base_price_minor,
+            offers = db.execute(text(f"""SELECT DISTINCT ON (p.user_id) p.user_id,o.base_price_minor,
                 GREATEST(1,CEIL(({distance})/22.0*60))::int AS eta
                 FROM provider_profiles p JOIN provider_offerings o ON o.provider_user_id=p.user_id
                 WHERE o.service_code=:code AND o.is_active=TRUE
@@ -604,7 +604,8 @@ def create_service_request(data: ServiceRequestCreate, authorization: str | None
                   AND p.last_latitude IS NOT NULL AND p.last_longitude IS NOT NULL
                   AND p.location_updated_at > NOW()-INTERVAL '10 minutes'
                   AND ({distance}) <= 25
-                  AND (:chosen_provider IS NULL OR p.user_id=:chosen_provider)"""), {"lat": data.pickup_latitude,
+                  AND (:chosen_provider IS NULL OR p.user_id=:chosen_provider)
+            ORDER BY p.user_id,({distance}) ASC"""), {"lat": data.pickup_latitude,
                   "lon": data.pickup_longitude, "code": data.service_code,
                   "chosen_provider": data.selected_provider_user_id}).mappings().all()
             for offer in offers:
@@ -673,7 +674,7 @@ def accept_service_request(request_id: str, authorization: str | None = Header(d
 @app.patch("/api/requests/{request_id}/status")
 def update_request_status(request_id: str, data: RequestStatusUpdate, authorization: str | None = Header(default=None)) -> dict[str, str]:
     claims, user_id = _authenticated_user(authorization)
-    allowed_provider = {"accepted": {"arriving","in_progress","completed"}}
+    allowed_provider = {"accepted": {"arriving","in_progress"}, "arriving": {"in_progress"}, "in_progress": {"completed"}}
     allowed_customer = {"searching": {"cancelled"}, "offered": {"cancelled"}, "accepted": {"cancelled"}}
     with _account_engine().begin() as db:
         row = db.execute(text("""SELECT id::text AS id,customer_user_id::text AS customer_id,
