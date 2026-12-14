@@ -14,6 +14,7 @@ export default function ProviderSetup(){
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState("");
  const [error,setError]=useState("");
+ const [requests,setRequests]=useState<any[]>([]);
  async function loadRequests(){const token=sessionStorage.getItem("pataplug_user_token");if(!token)return;try{const response=await fetch(API+"/api/provider/requests",{headers:{Authorization:"Bearer "+token}});const data=await response.json();if(response.ok)setRequests(data.items||[]);}catch{}}
  useEffect(()=>{loadRequests();},[]);
  async function acceptRequest(id:string){const token=sessionStorage.getItem("pataplug_user_token");if(!token)return;try{const response=await fetch(API+"/api/provider/requests/"+id+"/accept",{method:"POST",headers:{Authorization:"Bearer "+token}});const data=await response.json();if(!response.ok)throw new Error(data.detail||"Could not accept request.");setRequests(items=>items.filter(item=>item.id!==id));setMessage("Request accepted. Keep your status updated as you travel to the customer.");}catch(err){setError(err instanceof Error?err.message:"Could not accept request.");}}
