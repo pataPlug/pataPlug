@@ -113,3 +113,16 @@ body{background:var(--page);color:var(--ink)}
 html,body,#root{background:#fff!important}
 body,.content-wrap,.main-content,.portal-page,.auth-main,.auth-stage{background-color:#fff!important}
 @media(max-width:760px){.main-content{background-color:#fff!important}}
+
+
+/* Private administrator workspace */
+.admin-app-shell{min-height:100vh;background:#f5f7f5}
+.admin-topbar{max-width:1180px;margin:0 auto;padding:0 18px;position:relative}
+.admin-topbar .brand{font-size:18px}
+.admin-auth-stage{max-width:1180px;min-height:100vh;border:0}
+.admin-auth-stage .auth-story{background:#073b20!important}
+.admin-auth-stage .auth-story-content h1 em{color:#b9e2c2!important}
+.admin-auth-stage .auth-brand .brand-mark{background:#fff!important;color:#073b20!important}
+.admin-auth-stage .auth-service-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+.admin-auth-stage .auth-card{max-width:430px}
+@media(max-width:760px){.admin-topbar{padding:0 16px}.admin-auth-stage .auth-story{min-height:340px}}
