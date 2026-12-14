@@ -201,7 +201,7 @@ export default function App() {
       </form><div className="modal-switch">{authMode === "login" ? "New to PataPlug?" : "Already have an account?"} <button onClick={() => setAuthMode(authMode === "login" ? "register" : "login")}>{authMode === "login" ? "Create account" : "Sign in"}</button></div>
     </div></div>}
 
-    {selectedService && <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && setSelectedService(null)}><div className="modal">
+    {selectedService && !requestOpen && <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && setSelectedService(null)}><div className="modal">
       <button className="modal-close" onClick={() => setSelectedService(null)} aria-label="Close"><X/></button><span className="service-icon modal-service-icon"><selectedService.icon size={23}/></span><div className="eyebrow">{selectedService.name.toUpperCase()}</div><h2>What can we help you with?</h2><p>{selectedService.desc}. Submit a request and keep track of it in your PataPlug activity.</p>
       <button className="button button-primary full" onClick={() => {setSelectedService(selectedService);setRequestOpen(true);setSelectedService(selectedService);}}>Create a request <ArrowRight size={17}/></button>
       <p className="fine-print">Availability and fulfilment depend on participating service providers in your area.</p>
