@@ -1,28 +1,33 @@
 # PataPlug
 
-PataPlug is a mobile-first super-app experience for discovering and accessing 16 connected services, with Nenva AI as the intelligent assistant.
+PataPlug is a Kenya-first super-app foundation bringing everyday services into one platform, with Nenva AI as its built-in assistant.
 
-## Frontend
+## Architecture
+- `src/`: React + Vite customer web application.
+- `backend/`: FastAPI REST API.
+- PostgreSQL: persistent application database.
+- `render.yaml`: Render Blueprint for the static frontend, API and PostgreSQL database.
 
-- React + Vite
-- TypeScript-ready component architecture (JSX currently)
-- Lucide icons
-- Responsive desktop sidebar and mobile bottom navigation
-- Home, Explore, Activity, PPay wallet, Nenva assistant, service details and profile surfaces
-
-## Run locally
-
+## Local development
+### Frontend
 ```bash
 npm install
 npm run dev
 ```
+Set `VITE_API_URL=http://localhost:8000` in `.env.local`.
 
-## Build
-
+### Backend
 ```bash
-npm run build
+cd backend
+python -m venv .venv
+# Activate the virtual environment, then:
+pip install -r requirements.txt
+uvicorn app:app --reload
 ```
+Copy `.env.example` to `.env` and configure the values.
 
-## Integration status
+## Render
+The Blueprint defines three connected resources. Review the Blueprint in Render before applying it to an existing workspace, to avoid creating duplicate resources. Set Daraja and OpenRouter credentials in the Render dashboard; never commit secrets.
 
-This commit establishes the customer-facing UI and interactive prototype. Live authentication, provider discovery, maps, order/booking workflows, M-Pesa/PPay transactions, notifications, and Nenva task execution require the backend/API and payment credentials to be connected and tested. The UI intentionally does not simulate successful payments or bookings.
+## Current scope
+The foundation includes service discovery, customer registration/login, authenticated service requests and the Nenva chat endpoint. Payment collection, provider onboarding, dispatch, messaging and other service-specific workflows must be integrated and tested with their real providers before being represented as live.

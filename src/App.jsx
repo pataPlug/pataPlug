@@ -1,29 +1,229 @@
-import {useEffect,useState} from 'react';
-import {Home,Compass,Receipt,Wallet,Car,Utensils,Package,ShoppingBag,Wrench,BedDouble,Calendar,MessageCircle,Ticket,House,Briefcase,GraduationCap,Plane,HeartPulse,Sparkles,Search,MapPin,Bell,ArrowRight,ArrowUpRight,Plus,Send,LogOut,Menu,X,Shield,CheckCircle,Clock} from 'lucide-react';
-import './styles.css';
-const API=(import.meta.env.VITE_API_URL||'https://pataplug-api.onrender.com').replace(/\/$/,'');
-const services=[['pdrive','PDrive','Rides and car hire',Car],['pfood','PFood','Restaurants and delivery',Utensils],['psend','PSend','Parcel and courier',Package],['pmart','PMart','Marketplace and shopping',ShoppingBag],['ppay','PPay','Payments and wallet',Wallet],['pfix','PFix','Repairs and home services',Wrench],['pstay','PStay','Hotels and accommodation',BedDouble],['pbook','PBook','Appointments and bookings',Calendar],['pchat','PChat','Messaging and calls',MessageCircle],['pevents','PEvents','Events and tickets',Ticket],['phome','PHome','Property and rentals',House],['pwork','PWork','Jobs and gigs',Briefcase],['plearn','PLearn','Courses and tutors',GraduationCap],['ptravel','PTravel','Travel and experiences',Plane],['phealth','PHealth','Healthcare discovery',HeartPulse],['nenva','Nenva AI','PataPlug assistant',Sparkles]];
-async function call(path,token,opts){const r=await fetch(API+path,{...opts,headers:{...(opts&&opts.body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(opts&&opts.headers||{})}});const d=await r.json().catch(()=>({detail:'Unexpected server response'}));if(!r.ok)throw Error(d.detail||'Request failed');return d}
-export default function App(){
-const [token,setToken]=useState(localStorage.getItem('pp_token')||''),[user,setUser]=useState(null),[page,setPage]=useState('home'),[query,setQuery]=useState(''),[modal,setModal]=useState(''),[picked,setPicked]=useState(null),[notice,setNotice]=useState(''),[loading,setLoading]=useState(false),[mode,setMode]=useState('login'),[auth,setAuth]=useState({name:'',email:'',phone:'',password:''}),[form,setForm]=useState({title:'',description:'',pickup:'',destination:'',amount:''}),[requests,setRequests]=useState([]),[wallet,setWallet]=useState({balance:0,transactions:[]}),[method,setMethod]=useState('mpesa'),[chat,setChat]=useState([]),[message,setMessage]=useState(''),[mobile,setMobile]=useState(false),[admin,setAdmin]=useState(null);
-const flash=t=>{setNotice(t);window.setTimeout(()=>setNotice(''),4500)};
-useEffect(()=>{if(token)call('/api/auth/me',token).then(setUser).catch(()=>{localStorage.removeItem('pp_token');setToken('')})},[token]);
-useEffect(()=>{if(token&&user){call('/api/requests',token).then(setRequests).catch(e=>flash(e.message));call('/api/wallet',token).then(setWallet).catch(()=>{});if(page==='admin')call('/api/admin/overview',token).then(setAdmin).catch(e=>flash(e.message))}},[token,user,page]);
-const filtered=services.filter(s=>(s[1]+' '+s[2]).toLowerCase().includes(query.toLowerCase()));
-async function authSubmit(e){e.preventDefault();setLoading(true);try{let d;if(mode==='register')d=await call('/api/auth/register','',{method:'POST',body:JSON.stringify(auth)});else{const b=new URLSearchParams({username:auth.email,password:auth.password});d=await call('/api/auth/token','',{method:'POST',body:b,headers:{'Content-Type':'application/x-www-form-urlencoded'}})}localStorage.setItem('pp_token',d.access_token);setToken(d.access_token);setUser(d.user||await call('/api/auth/me',d.access_token));setModal('');flash('Signed in successfully')}catch(e){flash(e.message)}finally{setLoading(false)}}
-function signout(){localStorage.removeItem('pp_token');setToken('');setUser(null);setRequests([]);setPage('home')}
-function choose(s){if(s[0]==='nenva'){setPage('nenva');return}if(s[0]==='ppay'){setPage('wallet');return}setPicked(s);setForm({title:s[1]+' request',description:'',pickup:'',destination:'',amount:''});setModal('request')}
-async function createRequest(e){e.preventDefault();if(!user){setModal('auth');return}setLoading(true);try{const r=await call('/api/requests',token,{method:'POST',body:JSON.stringify({service:picked[0],title:form.title,description:form.description,pickup:form.pickup,destination:form.destination,amount:Number(form.amount||0)})});setRequests([r,...requests]);setModal('');flash('Request created: '+r.reference);setPage('activity')}catch(e){flash(e.message)}finally{setLoading(false)}}
-async function checkout(e){e.preventDefault();setLoading(true);try{const d=await call('/api/payments/checkout',token,{method:'POST',body:JSON.stringify({amount:Number(form.amount),phone:user.phone||'',provider:method})});setModal('');if(d.checkout_url)window.location.href=d.checkout_url;else flash(d.message||'Payment request sent. Approve on your phone.')}catch(e){flash(e.message)}finally{setLoading(false)}}
-async function ask(e){e.preventDefault();if(!message.trim())return;if(!user){setModal('auth');return}const q=message;const hist=chat;setChat(hist.concat([{role:'user',content:q}]));setMessage('');try{const d=await call('/api/nenva/chat',token,{method:'POST',body:JSON.stringify({message:q,history:hist})});setChat(v=>v.concat([{role:'assistant',content:d.reply}]))}catch(e){setChat(v=>v.concat([{role:'assistant',content:e.message}]))}}
-const nav=[['home','Overview',Home],['explore','Explore',Compass],['activity','My activity',Receipt],['wallet','PPay wallet',Wallet],['nenva','Nenva AI',Sparkles]];
-function serviceCards(items){return <div className="service-grid">{items.map(s=>{const I=s[3];return <button className="service-card" key={s[0]} onClick={()=>choose(s)}><span className="service-icon"><I size={19}/></span><span className="service-name">{s[1]}</span><span className="service-desc">{s[2]}</span><ArrowUpRight className="service-arrow" size={15}/></button>})}</div>}
-function empty(t){return <div className="empty-state"><span className="empty-illustration"><Clock size={23}/></span><p>{t}</p></div>}
-function home(){return <><section className="welcome-row"><div><p className="eyebrow">YOUR EVERYDAY SERVICES</p><h1>Everything you need.<br/>One place.</h1><p className="muted">Discover services, people and payments through one account.</p></div><span className="location-pill"><MapPin size={15}/> Kenya</span></section><div className="search-panel"><div className="search-box"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search rides, food, shopping and services"/></div></div><section className="hero-grid"><div className="hero-card"><p className="hero-tag">PATAPLUG · KENYA</p><h2>One platform for<br/>everyday services.</h2><p>Find the people and services you need, in one connected place.</p><button className="hero-button" onClick={()=>setPage('explore')}>Explore services <ArrowRight size={15}/></button></div><div className="nenva-card"><p className="nenva-top"><Sparkles size={16}/> NENVA AI</p><h3>Need help finding something?</h3><p>Ask Nenva to help you navigate PataPlug.</p><button className="nenva-ask" onClick={()=>setPage('nenva')}>Talk to Nenva <ArrowUpRight size={14}/></button></div></section><div className="section-heading"><div><p className="eyebrow">THE PATAPlUG NETWORK</p><h2>Services</h2></div><button className="text-button" onClick={()=>setPage('explore')}>View all <ArrowRight size={14}/></button></div>{serviceCards(query?filtered:services.slice(0,8))}<div className="section-heading"><div><p className="eyebrow">YOUR ACCOUNT</p><h2>Recent activity</h2></div><button className="text-button" onClick={()=>setPage('activity')}>See activity <ArrowRight size={14}/></button></div>{user&&requests.length?requests.slice(0,3).map(r=><div className="activity-item" key={r.id}><div className="activity-info"><b>{r.title}</b><small>{r.reference}</small></div><span className="status">{r.status}</span></div>):empty('Your requests and bookings will appear here.')}</>}
-function activity(){return <><header className="page-title"><p className="eyebrow">YOUR ACCOUNT</p><h1>My activity</h1><p className="muted">Requests and bookings associated with your account.</p></header>{!user?empty('Sign in to view your activity.'):requests.length?requests.map(r=><div className="activity-item" key={r.id}><div className="activity-info"><b>{r.title}</b><small>{r.reference} · {r.service}</small></div><span className="status">{r.status}</span><b>{r.amount?'KSh '+r.amount:'—'}</b></div>):empty('Your service requests will appear here.')}</>}
-function walletPage(){return <><header className="page-title"><p className="eyebrow">PAYMENTS</p><h1>PPay wallet</h1><p className="muted">Your payment history and available wallet balance.</p></header>{!user?empty('Sign in to access PPay.'):<><div className="wallet-card"><p className="wallet-label">AVAILABLE WALLET BALANCE</p><h2>KSh {Number(wallet.balance||0).toLocaleString('en-KE',{minimumFractionDigits:2})}</h2><button className="hero-button" onClick={()=>{setForm({title:'',description:'',pickup:'',destination:'',amount:''});setModal('pay')}}><Plus size={15}/> Make a payment</button></div><h2 className="subhead">Transactions</h2>{wallet.transactions&&wallet.transactions.length?wallet.transactions.map((t,i)=><div className="activity-item" key={i}><div className="activity-info"><b>{t.note}</b><small>{t.reference}</small></div><b>KSh {Number(t.amount||0).toLocaleString('en-KE')}</b></div>):empty('No verified wallet transactions yet.')}</>}</>}
-function explore(){return <><header className="page-title"><p className="eyebrow">DISCOVER</p><h1>Explore services</h1><p className="muted">Find the service you need, all in one place.</p></header><div className="search-panel"><div className="search-box"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search all services"/></div></div>{serviceCards(filtered)}</>}
-function nenva(){return <><header className="page-title"><p className="eyebrow">PATAPLUG INTELLIGENCE</p><h1>Nenva AI</h1><p className="muted">Ask about services and plan your next task.</p></header><div className="chat-messages"><div className="chat-message assistant"><p>I’m Nenva, your PataPlug assistant. What would you like help finding?</p></div>{chat.map((m,i)=><div className={'chat-message '+m.role} key={i}><p>{m.content}</p></div>)}</div><form className="chat-input" onSubmit={ask}><input value={message} onChange={e=>setMessage(e.target.value)} placeholder="Ask Nenva about a service…"/><button className="send-btn"><Send size={16}/></button></form></>}
-const current=page==='home'?home():page==='explore'?explore():page==='activity'?activity():page==='wallet'?walletPage():page==='nenva'?nenva():<><header className="page-title"><p className="eyebrow">CONTROL CENTRE</p><h1>Administration</h1></header>{admin?Object.entries(admin).map(([k,v])=><div className="activity-item" key={k}><b>{k.replaceAll('_',' ')}</b><strong>{v}</strong></div>):empty('Administrator access is required.')}</>;
-return <div className="app-shell"><aside className={'sidebar '+(mobile?'open':'')}><div className="sidebar-brand"><div className="brand"><span className="brand-mark">P</span><span className="brand-word">Pata<span>Plug</span></span></div><button className="close-btn mobile-close" onClick={()=>setMobile(false)}><X/></button></div><p className="workspace-label">WORKSPACE</p><nav className="side-nav">{nav.map(n=>{const I=n[2];return <button key={n[0]} className={page===n[0]?'selected':''} onClick={()=>{setPage(n[0]);setMobile(false)}}><I size={18}/>{n[1]}</button>})}{user&&user.role==='admin'&&<button onClick={()=>setPage('admin')}><Shield size={18}/>Administration</button>}</nav><div className="sidebar-bottom">{user?<button className="profile-mini" onClick={signout}><span className="avatar">{user.name.charAt(0).toUpperCase()}</span><span><b>{user.name}</b><small>{user.role} · Sign out</small></span><LogOut size={16}/></button>:<button className="primary-btn full" onClick={()=>setModal('auth')}>Sign in / Create account</button>}</div></aside><main className="main-area"><header className="topbar"><button className="menu-toggle" onClick={()=>setMobile(true)}><Menu/></button><div className="breadcrumb">PataPlug <b>/</b> {page}</div><div className="top-actions"><span className="location"><MapPin size={14}/> Kenya</span><button className="top-icon" onClick={()=>flash('You are up to date.')}><Bell size={18}/></button>{user?<button className="account-button" onClick={signout}><span className="avatar">{user.name.charAt(0).toUpperCase()}</span><span>{user.name.split(' ')[0]}</span></button>:<button className="sign-btn" onClick={()=>setModal('auth')}>Sign in</button>}</div></header><div className="page-content">{current}</div><footer className="footer"><span>© 2026 PataPlug</span><span>Made for Kenya</span><span>Privacy · Terms · Support</span></footer></main>{notice&&<div className="notice-pop">{notice}</div>}{modal&&<div className="modal-backdrop" onClick={()=>setModal('')}><section className="service-modal" onClick={e=>e.stopPropagation()}><button className="close-btn modal-close" onClick={()=>setModal('')}><X/></button>{modal==='auth'?<><p className="eyebrow">YOUR PATAPLUG ACCOUNT</p><h2>{mode==='login'?'Welcome back':'Create your account'}</h2><form className="form" onSubmit={authSubmit}>{mode==='register'&&<><label>Full name<input required value={auth.name} onChange={e=>setAuth({...auth,name:e.target.value})}/></label><label>Phone<input required value={auth.phone} onChange={e=>setAuth({...auth,phone:e.target.value})}/></label></>}<label>Email<input required type="email" value={auth.email} onChange={e=>setAuth({...auth,email:e.target.value})}/></label><label>Password<input required type="password" minLength={mode==='register'?10:1} value={auth.password} onChange={e=>setAuth({...auth,password:e.target.value})}/></label><button className="primary-btn full" disabled={loading}>{loading?'Please wait…':mode==='login'?'Sign in':'Create account'}</button></form><p className="switch-auth">{mode==='login'?'New to PataPlug?':'Already registered?'} <button onClick={()=>setMode(mode==='login'?'register':'login')}>{mode==='login'?'Create account':'Sign in'}</button></p></>:modal==='request'?<><p className="eyebrow">SERVICE REQUEST</p><h2>{picked&&picked[1]}</h2><form className="form" onSubmit={createRequest}><label>Request title<input required value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/></label><label>Details<textarea rows="3" value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></label>{picked&&['pdrive','psend','ptravel'].includes(picked[0])&&<><label>Pickup<input value={form.pickup} onChange={e=>setForm({...form,pickup:e.target.value})}/></label><label>Destination<input value={form.destination} onChange={e=>setForm({...form,destination:e.target.value})}/></label></>}<label>Estimated amount (KSh)<input type="number" min="0" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})}/></label><button className="primary-btn full" disabled={loading}>{loading?'Submitting…':'Submit request'}</button></form></>:<><p className="eyebrow">PPAY CHECKOUT</p><h2>Secure payment</h2><form className="form" onSubmit={checkout}><label>Amount (KSh)<input required type="number" min="1" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})}/></label><label>Method<select value={method} onChange={e=>setMethod(e.target.value)}><option value="mpesa">M-Pesa STK Push</option><option value="card">Card</option></select></label><button className="primary-btn full" disabled={loading}>{loading?'Connecting…':'Continue to payment'}</button></form></>}</section></div>}</div>
+import { useEffect, useMemo, useState } from "react";
+import {
+  Activity, ArrowRight, Bell, Bike, BriefcaseBusiness, Building2, CalendarDays,
+  CarFront, Check, ChevronDown, CircleHelp, Compass, GraduationCap, HeartPulse,
+  Home, Hotel, LifeBuoy, LogIn, MapPin, Menu, MessageCircle, Package, Search,
+  Send, ShoppingBag, Sparkles, Utensils, Wallet, Wrench, X
+} from "lucide-react";
+
+const API = (import.meta.env.VITE_API_URL || "https://pataplug-api.onrender.com").replace(/\/$/, "");
+const services = [
+  { id:"pdrive", name:"PDrive", desc:"Rides, boda bodas and car hire", icon:CarFront, category:"Move" },
+  { id:"pfood", name:"PFood", desc:"Restaurants, meals and delivery", icon:Utensils, category:"Daily" },
+  { id:"psend", name:"PSend", desc:"Parcels and courier delivery", icon:Package, category:"Move" },
+  { id:"pmart", name:"PMart", desc:"Shop products from local sellers", icon:ShoppingBag, category:"Daily" },
+  { id:"ppay", name:"PPay", desc:"Payments and your wallet", icon:Wallet, category:"Money" },
+  { id:"pfix", name:"PFix", desc:"Find trusted repair professionals", icon:Wrench, category:"Home" },
+  { id:"pstay", name:"PStay", desc:"Hotels and places to stay", icon:Hotel, category:"Explore" },
+  { id:"pbook", name:"PBook", desc:"Book appointments and services", icon:CalendarDays, category:"Daily" },
+  { id:"pchat", name:"PChat", desc:"Connect and communicate", icon:MessageCircle, category:"Connect" },
+  { id:"pevents", name:"PEvents", desc:"Discover events and tickets", icon:Activity, category:"Explore" },
+  { id:"phome", name:"PHome", desc:"Property, homes and rentals", icon:Home, category:"Home" },
+  { id:"pwork", name:"PWork", desc:"Jobs, tasks and opportunities", icon:BriefcaseBusiness, category:"Connect" },
+  { id:"plearn", name:"PLearn", desc:"Courses, skills and tutors", icon:GraduationCap, category:"Connect" },
+  { id:"ptravel", name:"PTravel", desc:"Trips and travel experiences", icon:Compass, category:"Explore" },
+  { id:"phealth", name:"PHealth", desc:"Find healthcare services", icon:HeartPulse, category:"Daily" },
+  { id:"nenva", name:"Nenva AI", desc:"Your intelligent PataPlug assistant", icon:Sparkles, category:"Connect" }
+];
+const categories = ["All", "Move", "Daily", "Money", "Home", "Explore", "Connect"];
+
+async function api(path, { token, ...options } = {}) {
+  const response = await fetch(API + path, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.headers || {})
+    }
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || data.message || "Something went wrong. Please try again.");
+  return data;
+}
+
+export default function App() {
+  const [token, setToken] = useState(() => localStorage.getItem("pataplug_token") || "");
+  const [user, setUser] = useState(null);
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState("login");
+  const [activeCategory, setActiveCategory] = useState("All");
+  const [search, setSearch] = useState("");
+  const [selectedService, setSelectedService] = useState(null);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [requests, setRequests] = useState([]);
+  const [nenvaOpen, setNenvaOpen] = useState(false);
+  const [chat, setChat] = useState([]);
+  const [chatInput, setChatInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [mobileMenu, setMobileMenu] = useState(false);
+
+  useEffect(() => {
+    if (!token) { setUser(null); return; }
+    api("/api/auth/me", { token }).then(setUser).catch(() => {
+      localStorage.removeItem("pataplug_token"); setToken(""); setUser(null);
+    });
+  }, [token]);
+
+  useEffect(() => {
+    if (token) api("/api/requests", { token }).then(setRequests).catch(() => {});
+    else setRequests([]);
+  }, [token]);
+
+  const visibleServices = useMemo(() => services.filter(s =>
+    (activeCategory === "All" || s.category === activeCategory) &&
+    (s.name + " " + s.desc).toLowerCase().includes(search.toLowerCase())
+  ), [activeCategory, search]);
+
+  function signOut() {
+    localStorage.removeItem("pataplug_token"); setToken(""); setUser(null); setRequests([]);
+    setNotice("You have signed out.");
+  }
+
+  async function submitAuth(event) {
+    event.preventDefault(); setBusy(true); setNotice("");
+    const form = new FormData(event.currentTarget);
+    const payload = Object.fromEntries(form.entries());
+    try {
+      const result = await api(authMode === "login" ? "/api/auth/login" : "/api/auth/register", {
+        method: "POST", body: JSON.stringify(payload)
+      });
+      localStorage.setItem("pataplug_token", result.access_token);
+      setToken(result.access_token); setUser(result.user); setAuthOpen(false);
+      setNotice(authMode === "login" ? "Welcome back." : "Your PataPlug account is ready.");
+    } catch (error) { setNotice(error.message); }
+    finally { setBusy(false); }
+  }
+
+  async function submitRequest(event) {
+    event.preventDefault(); if (!token) { setAuthOpen(true); return; }
+    setBusy(true); setNotice("");
+    const form = new FormData(event.currentTarget);
+    const payload = Object.fromEntries(form.entries());
+    payload.service = selectedService.id;
+    try {
+      const created = await api("/api/requests", { token, method: "POST", body: JSON.stringify(payload) });
+      setRequests(current => [created, ...current]); setRequestOpen(false);
+      setNotice("Your request has been submitted.");
+    } catch (error) { setNotice(error.message); }
+    finally { setBusy(false); }
+  }
+
+  async function sendNenva(event) {
+    event.preventDefault(); const message = chatInput.trim();
+    if (!message || busy) return;
+    const history = chat;
+    setChat(current => [...current, { role:"user", content:message }]);
+    setChatInput(""); setBusy(true);
+    try {
+      const result = await api("/api/nenva/chat", { token, method:"POST", body:JSON.stringify({ message, history }) });
+      setChat(current => [...current, { role:"assistant", content:result.reply }]);
+    } catch (error) {
+      setChat(current => [...current, { role:"assistant", content:error.message }]);
+    } finally { setBusy(false); }
+  }
+
+  return <div className="app-shell">
+    <header className="topbar">
+      <a className="brand" href="#" aria-label="PataPlug home">
+        <span className="brand-mark">P</span><span>Pata<span className="brand-accent">Plug</span></span>
+      </a>
+      <nav className={mobileMenu ? "nav-links open" : "nav-links"}>
+        <a href="#services" onClick={() => setMobileMenu(false)}>Explore services</a>
+        <a href="#how" onClick={() => setMobileMenu(false)}>How it works</a>
+        <a href="#requests" onClick={() => setMobileMenu(false)}>My activity</a>
+      </nav>
+      <div className="top-actions">
+        <button className="icon-button" aria-label="Notifications" onClick={() => setNotice("You are all caught up.")}><Bell size={19}/></button>
+        {user ? <div className="account-menu"><span className="avatar">{user.name?.[0]?.toUpperCase() || "U"}</span><span className="account-name">{user.name}</span><button className="text-button" onClick={signOut}>Sign out</button></div>
+          : <button className="button button-dark" onClick={() => {setAuthMode("login");setAuthOpen(true);}}> <LogIn size={16}/> Sign in</button>}
+      </div>
+      <button className="mobile-toggle" onClick={() => setMobileMenu(v => !v)} aria-label="Toggle navigation">{mobileMenu ? <X/> : <Menu/>}</button>
+    </header>
+
+    <main>
+      <section className="hero">
+        <div className="hero-copy">
+          <div className="eyebrow"><span className="live-dot"/> MADE FOR EVERYDAY KENYA</div>
+          <h1>One place.<br/><span>So many ways</span> to get things done.</h1>
+          <p>Move around, order what you need, find help and discover new experiences — all from one simple place.</p>
+          <div className="hero-actions">
+            <a className="button button-primary" href="#services">Explore PataPlug <ArrowRight size={17}/></a>
+            <button className="button button-outline" onClick={() => setNenvaOpen(true)}><Sparkles size={17}/> Ask Nenva</button>
+          </div>
+          <div className="hero-trust"><span><Check size={15}/> Built for Kenya</span><span><Check size={15}/> One account</span><span><Check size={15}/> Everyday convenience</span></div>
+        </div>
+        <div className="hero-panel">
+          <div className="panel-top"><span className="panel-label">YOUR DAY, CONNECTED</span><span className="panel-status"><i/> READY TO EXPLORE</span></div>
+          <div className="quick-grid">
+            {services.slice(0,4).map((s) => <button key={s.id} className="quick-item" onClick={() => setSelectedService(s)}><span className="quick-icon"><s.icon size={21}/></span><b>{s.name}</b><small>{s.desc.split(" ")[0]} {s.desc.split(" ")[1]}</small></button>)}
+          </div>
+          <div className="nenva-strip"><span className="nenva-orb"><Sparkles size={20}/></span><span><b>Meet Nenva</b><small>Your assistant across PataPlug</small></span><button onClick={() => setNenvaOpen(true)} aria-label="Open Nenva"><ArrowRight size={19}/></button></div>
+        </div>
+        <div className="hero-decoration decor-one"/><div className="hero-decoration decor-two"/>
+      </section>
+
+      <section className="service-section section-wrap" id="services">
+        <div className="section-heading"><div><div className="eyebrow">THE PATAPlUG NETWORK</div><h2>What do you need today?</h2><p>Explore services designed to work together.</p></div><span className="service-count">{services.length} services</span></div>
+        <div className="search-bar"><Search size={19}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search rides, food, shopping, repairs..."/><span>⌘ K</span></div>
+        <div className="category-row">{categories.map(c => <button key={c} className={activeCategory === c ? "category active" : "category"} onClick={() => setActiveCategory(c)}>{c}</button>)}</div>
+        <div className="service-grid">{visibleServices.map((s) => <button className="service-card" key={s.id} onClick={() => s.id === "nenva" ? setNenvaOpen(true) : setSelectedService(s)}>
+          <span className="service-icon"><s.icon size={22}/></span><span className="service-card-copy"><b>{s.name}</b><small>{s.desc}</small></span><ArrowRight className="service-arrow" size={17}/>
+        </button>)}</div>
+        {visibleServices.length === 0 && <div className="empty-state">No services match that search.</div>}
+      </section>
+
+      <section className="how-section" id="how"><div className="section-wrap"><div className="section-heading"><div><div className="eyebrow">SIMPLE BY DESIGN</div><h2>One account. A connected experience.</h2><p>Start with what you need. PataPlug brings the journey together.</p></div></div><div className="steps-grid">
+        <div className="step"><span>01</span><div className="step-icon"><Search/></div><h3>Find a service</h3><p>Choose from everyday services in one place.</p></div>
+        <div className="step"><span>02</span><div className="step-icon"><Send/></div><h3>Send your request</h3><p>Tell us what you need and where you need it.</p></div>
+        <div className="step"><span>03</span><div className="step-icon"><Check/></div><h3>Follow your activity</h3><p>Keep your requests together in your account.</p></div>
+      </div></div></section>
+
+      <section className="activity-section section-wrap" id="requests"><div className="section-heading"><div><div className="eyebrow">YOUR PATAPlUG</div><h2>Recent activity</h2><p>Your service requests in one view.</p></div>{user && <span className="service-count">{requests.length} requests</span>}</div>
+        {!user ? <div className="activity-empty"><div className="empty-icon"><Activity/></div><div><b>Your activity will appear here</b><p>Sign in to see and manage your service requests.</p></div><button className="button button-outline" onClick={() => setAuthOpen(true)}>Sign in</button></div>
+        : requests.length === 0 ? <div className="activity-empty"><div className="empty-icon"><Package/></div><div><b>No requests yet</b><p>Choose a service above to get started.</p></div></div>
+        : <div className="request-list">{requests.map(r => <div className="request-row" key={r.id}><div><b>{r.title}</b><small>{r.reference} · {r.service?.toUpperCase()}</small></div><span className={"status status-" + r.status}>{r.status?.replace("_"," ")}</span></div>)}</div>}
+      </section>
+      <section className="nenva-banner section-wrap"><div className="nenva-banner-icon"><Sparkles size={27}/></div><div><div className="eyebrow">YOUR PATAPlUG ASSISTANT</div><h2>Have a question? Ask Nenva.</h2><p>Get help finding the right PataPlug service and planning your next step.</p></div><button className="button button-light" onClick={() => setNenvaOpen(true)}>Talk to Nenva <ArrowRight size={17}/></button></section>
+    </main>
+
+    <footer><div className="footer-brand"><span className="brand-mark">P</span><b>PataPlug</b></div><span>Everyday services, connected.</span><span>© {new Date().getFullYear()} PataPlug</span></footer>
+
+    {notice && <div className="toast" role="status">{notice}<button onClick={() => setNotice("")} aria-label="Dismiss"><X size={16}/></button></div>}
+
+    {authOpen && <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && setAuthOpen(false)}><div className="modal">
+      <button className="modal-close" onClick={() => setAuthOpen(false)} aria-label="Close"><X/></button><div className="eyebrow">WELCOME TO PATAPLUG</div><h2>{authMode === "login" ? "Good to have you back." : "Create your account."}</h2><p>One account for your PataPlug services.</p>
+      <form onSubmit={submitAuth} className="form-stack">{authMode === "register" && <label>Full name<input name="name" required minLength="2" placeholder="Your name"/></label>}
+        <label>Email address<input name="email" type="email" required placeholder="you@example.com"/></label>
+        {authMode === "register" && <label>Phone number<input name="phone" required placeholder="07xx xxx xxx"/></label>}
+        <label>Password<input name="password" type="password" required minLength="10" placeholder="At least 10 characters"/></label>
+        <button className="button button-primary full" disabled={busy}>{busy ? "Please wait..." : authMode === "login" ? "Sign in" : "Create account"}</button>
+      </form><div className="modal-switch">{authMode === "login" ? "New to PataPlug?" : "Already have an account?"} <button onClick={() => setAuthMode(authMode === "login" ? "register" : "login")}>{authMode === "login" ? "Create account" : "Sign in"}</button></div>
+    </div></div>}
+
+    {selectedService && <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && setSelectedService(null)}><div className="modal">
+      <button className="modal-close" onClick={() => setSelectedService(null)} aria-label="Close"><X/></button><span className="service-icon modal-service-icon"><selectedService.icon size={23}/></span><div className="eyebrow">{selectedService.name.toUpperCase()}</div><h2>What can we help you with?</h2><p>{selectedService.desc}. Submit a request and keep track of it in your PataPlug activity.</p>
+      <button className="button button-primary full" onClick={() => {setSelectedService(selectedService);setRequestOpen(true);setSelectedService(selectedService);}}>Create a request <ArrowRight size={17}/></button>
+      <p className="fine-print">Availability and fulfilment depend on participating service providers in your area.</p>
+    </div></div>}
+
+    {requestOpen && selectedService && <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && setRequestOpen(false)}><div className="modal">
+      <button className="modal-close" onClick={() => setRequestOpen(false)} aria-label="Close"><X/></button><div className="eyebrow">NEW {selectedService.name.toUpperCase()} REQUEST</div><h2>Tell us what you need.</h2><form className="form-stack" onSubmit={submitRequest}>
+        <label>Request title<input name="title" required maxLength="180" placeholder="e.g. Ride to town"/></label>
+        <label>Details<textarea name="description" rows="3" placeholder="Add useful details..."/></label>
+        <label>Pickup or location<input name="pickup" placeholder="Area, town or pickup point"/></label>
+        <label>Destination (if applicable)<input name="destination" placeholder="Where should it go?"/></label>
+        <label>Estimated budget (KES)<input name="amount" type="number" min="0" max="10000000" step="1" defaultValue="0"/></label>
+        {!user && <p className="fine-print">You will be asked to sign in before submitting.</p>}
+        <button className="button button-primary full" disabled={busy}>{busy ? "Submitting..." : "Submit request"} <ArrowRight size={17}/></button>
+      </form>
+    </div></div>}
+
+    {nenvaOpen && <div className="chat-panel"><div className="chat-head"><span className="nenva-orb"><Sparkles size={19}/></span><div><b>Nenva</b><small>PataPlug assistant</small></div><button onClick={() => setNenvaOpen(false)} aria-label="Close Nenva"><X/></button></div>
+      <div className="chat-messages">{chat.length === 0 && <div className="chat-welcome"><Sparkles size={25}/><b>Hi, I'm Nenva.</b><p>Ask me about PataPlug services or tell me what you're trying to get done.</p></div>}
+        {chat.map((m,i) => <div key={i} className={"chat-bubble " + m.role}>{m.content}</div>)}{busy && <div className="chat-bubble assistant">Nenva is thinking…</div>}</div>
+      <form className="chat-form" onSubmit={sendNenva}><input value={chatInput} onChange={e => setChatInput(e.target.value)} placeholder="Ask Nenva anything..." /><button disabled={busy || !chatInput.trim()} aria-label="Send message"><Send size={18}/></button></form>
+      {!token && <div className="chat-foot">Sign in to use your PataPlug assistant.</div>}
+    </div>}
+  </div>;
 }

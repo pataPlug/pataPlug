@@ -3,6 +3,7 @@ databases:
     databaseName: pataplug
     user: pataplug
     plan: basic-256mb
+
 services:
   - type: web
     name: pataplug-api
@@ -18,25 +19,9 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: FRONTEND_URL
-        sync: false
+        value: https://pataplug.onrender.com
       - key: CORS_ORIGINS
-        sync: false
-      - key: DARAJA_ENV
-        value: sandbox
-      - key: DARAJA_CONSUMER_KEY
-        sync: false
-      - key: DARAJA_CONSUMER_SECRET
-        sync: false
-      - key: DARAJA_SHORTCODE
-        sync: false
-      - key: DARAJA_PASSKEY
-        sync: false
-      - key: DARAJA_CALLBACK_URL
-        sync: false
-      - key: STRIPE_SECRET_KEY
-        sync: false
-      - key: STRIPE_WEBHOOK_SECRET
-        sync: false
+        value: https://pataplug.onrender.com
       - key: OPENROUTER_API_KEY
         sync: false
   - type: web
@@ -50,4 +35,4 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_URL
-        sync: false
+        value: https://pataplug-api.onrender.com
