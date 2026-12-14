@@ -223,7 +223,7 @@ def admin_overview(db:Session=Depends(get_db),user=Depends(get_current_user)):
 def admin_providers(limit:int=Query(100,ge=1,le=250),db:Session=Depends(get_db),user=Depends(get_current_user)):
     _require_admin(db,user)
     rows=db.execute(text("""select p.id,p.service_key,p.display_name,p.phone,p.county,p.active,p.verified_at,p.created_at,
-      u.email as owner_email from public.providers p join auth.users u on u.id=p.owner_id
+      u.email as owner_email from public.providers p join public.users u on u.id=p.owner_id
       order by p.created_at desc limit :limit"""),{"limit":limit}).mappings().all()
     return {"items":[dict(x) for x in rows]}
 
@@ -264,7 +264,7 @@ def admin_orders(limit:int=Query(100,ge=1,le=250),db:Session=Depends(get_db),use
     rows=db.execute(text("""select o.id,o.service_key,o.status,o.payment_status,o.total_kes,o.delivery_address,o.created_at,
       p.display_name as vendor_name,u.email as customer_email
       from public.orders o left join public.providers p on p.id=o.vendor_id
-      join auth.users u on u.id=o.customer_id order by o.created_at desc limit :limit"""),{"limit":limit}).mappings().all()
+      join public.users u on u.id=o.customer_id order by o.created_at desc limit :limit"""),{"limit":limit}).mappings().all()
     return {"items":[dict(x) for x in rows]}
 
 @router.get("/admin/payments")
@@ -272,7 +272,7 @@ def admin_payments(limit:int=Query(100,ge=1,le=250),db:Session=Depends(get_db),u
     _require_admin(db,user)
     rows=db.execute(text("""select pi.id,pi.amount_kes,pi.status,pi.provider_reference,pi.phone_number,pi.result_desc,pi.created_at,
       u.email as customer_email,mt.receipt_number
-      from public.payment_intents pi join auth.users u on u.id=pi.user_id
+      from public.payment_intents pi join public.users u on u.id=pi.user_id
       left join public.mpesa_transactions mt on mt.payment_intent_id=pi.id
       order by pi.created_at desc limit :limit"""),{"limit":limit}).mappings().all()
     return {"items":[dict(x) for x in rows]}
