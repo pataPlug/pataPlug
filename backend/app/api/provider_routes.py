@@ -172,3 +172,63 @@ def vendor_order_items(order_id:str,db:Session=Depends(get_db),user=Depends(get_
       from public.order_items oi join public.orders o on o.id=oi.order_id
       where o.id=:order and o.vendor_id=:vendor"""),{"order":order_id,"vendor":provider["id"]}).mappings().all()
     return {"items":[dict(x) for x in rows]}
+
+
+def _require_admin(db,user):
+    role=db.execute(text("select role from public.profiles where id=:uid"),{"uid":user["id"]}).scalar()
+    if role!="admin": raise HTTPException(403,"Administrator access required")
+
+@router.get("/pdrive/rides/{ride_id}/tracking")
+def customer_ride_tracking(ride_id:str,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    ride=db.execute(text("""select r.id,r.pickup,r.destination,r.vehicle_type,r.status,r.created_at,
+      p.display_name as driver_name,p.phone as driver_phone,loc.latitude,loc.longitude,loc.heading,loc.recorded_at
+      from public.rides r left join public.providers p on p.id=r.driver_id
+      left join public.provider_locations loc on loc.provider_id=r.driver_id
+      where r.id=:id and r.customer_id=:uid"""),{"id":ride_id,"uid":user["id"]}).mappings().first()
+    if not ride: raise HTTPException(404,"Ride not found")
+    events=db.execute(text("select status,note,created_at from public.ride_events where ride_id=:id order by created_at"),{"id":ride_id}).mappings().all()
+    return {"ride":dict(ride),"events":[dict(x) for x in events]}
+
+@router.get("/psend/shipments/{delivery_id}/tracking")
+def customer_delivery_tracking(delivery_id:str,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    delivery=db.execute(text("""select d.id,d.tracking_code,d.status,d.pickup_address,d.delivery_address,d.created_at,
+      p.display_name as courier_name,p.phone as courier_phone,loc.latitude,loc.longitude,loc.heading,loc.recorded_at
+      from public.deliveries d left join public.providers p on p.id=d.courier_id
+      left join public.provider_locations loc on loc.provider_id=d.courier_id
+      where d.id=:id and d.customer_id=:uid"""),{"id":delivery_id,"uid":user["id"]}).mappings().first()
+    if not delivery: raise HTTPException(404,"Shipment not found")
+    events=db.execute(text("select status,note,created_at from public.delivery_events where delivery_id=:id order by created_at"),{"id":delivery_id}).mappings().all()
+    return {"delivery":dict(delivery),"events":[dict(x) for x in events]}
+
+@router.get("/admin/overview")
+def admin_overview(db:Session=Depends(get_db),user=Depends(get_current_user)):
+    _require_admin(db,user)
+    queries={
+      "customers":"select count(*) from public.profiles where role='customer'",
+      "providers":"select count(*) from public.providers",
+      "active_providers":"select count(*) from public.providers where active=true",
+      "orders":"select count(*) from public.orders",
+      "open_orders":"select count(*) from public.orders where status not in ('delivered','cancelled')",
+      "rides":"select count(*) from public.rides",
+      "active_rides":"select count(*) from public.rides where status in ('requested','accepted','driver_arriving','in_progress')",
+      "shipments":"select count(*) from public.deliveries",
+      "active_shipments":"select count(*) from public.deliveries where status not in ('delivered','failed','cancelled')",
+      "payments_confirmed_kes":"select coalesce(sum(amount_kes),0) from public.payment_intents where status='succeeded'"
+    }
+    return {key:db.execute(text(query)).scalar() for key,query in queries.items()}
+
+@router.get("/admin/providers")
+def admin_providers(limit:int=Query(100,ge=1,le=250),db:Session=Depends(get_db),user=Depends(get_current_user)):
+    _require_admin(db,user)
+    rows=db.execute(text("""select p.id,p.service_key,p.display_name,p.phone,p.county,p.active,p.verified_at,p.created_at,
+      u.email as owner_email from public.providers p join auth.users u on u.id=p.owner_id
+      order by p.created_at desc limit :limit"""),{"limit":limit}).mappings().all()
+    return {"items":[dict(x) for x in rows]}
+
+@router.patch("/admin/providers/{provider_id}/status")
+def admin_provider_status(provider_id:str,active:bool,db:Session=Depends(get_db),user=Depends(get_current_user)):
+    _require_admin(db,user)
+    row=db.execute(text("update public.providers set active=:active where id=:id returning id,service_key,display_name,active"),{"id":provider_id,"active":active}).mappings().first()
+    if not row: raise HTTPException(404,"Provider not found")
+    db.commit()
+    return dict(row)
