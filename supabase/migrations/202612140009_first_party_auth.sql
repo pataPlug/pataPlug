@@ -5,6 +5,41 @@
 
 create extension if not exists pgcrypto;
 
+-- Keep incompatible legacy integer-key tables intact under explicit legacy names.
+-- The first-party account model uses UUIDs (matching auth.users and domain FKs).
+do $
+declare
+    id_type text;
+begin
+    if to_regclass('public.users') is not null then
+        select format_type(a.atttypid,a.atttypmod)
+          into id_type
+          from pg_attribute a
+         where a.attrelid=to_regclass('public.users')
+           and a.attname='id' and not a.attisdropped;
+        if id_type is not null and id_type <> 'uuid' then
+            if to_regclass('public.legacy_users') is not null then
+                raise exception 'Cannot preserve integer-key public.users: public.legacy_users already exists; manual schema review required';
+            end if;
+            alter table public.users rename to legacy_users;
+        end if;
+    end if;
+
+    if to_regclass('public.profiles') is not null then
+        select format_type(a.atttypid,a.atttypmod)
+          into id_type
+          from pg_attribute a
+         where a.attrelid=to_regclass('public.profiles')
+           and a.attname='id' and not a.attisdropped;
+        if id_type is not null and id_type <> 'uuid' then
+            if to_regclass('public.legacy_profiles') is not null then
+                raise exception 'Cannot preserve integer-key public.profiles: public.legacy_profiles already exists; manual schema review required';
+            end if;
+            alter table public.profiles rename to legacy_profiles;
+        end if;
+    end if;
+end $;
+
 create table if not exists public.users (
     id uuid primary key default gen_random_uuid(),
     email text not null,
