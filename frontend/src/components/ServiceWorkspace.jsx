@@ -27,6 +27,8 @@ export default function ServiceWorkspace({ service }) {
     finally { setLoading(false); }
   }
   useEffect(() => { load(); }, [service.id]);
+  useEffect(() => { const id=tracking?.delivery?.id||tracking?.ride?.id; if(!id)return; const path=service.id==="psend"?"/psend/shipments/"+id+"/tracking":"/pdrive/rides/"+id+"/tracking"; const timer=setInterval(()=>request(path).then(setTracking).catch(()=>{}),10000); return ()=>clearInterval(timer); }, [tracking?.delivery?.id,tracking?.ride?.id,service.id]);
+
 
   function setField(key, value) { setValues(old => ({ ...old, [key]: value })); }
   async function showTracking(id) { try { const kind=service.id==="psend"?"deliveries":"rides"; setTracking(await request(service.id==="psend"?"/psend/shipments/"+id+"/tracking":"/pdrive/rides/"+id+"/tracking")); } catch(e) { setError(e.message); } }
