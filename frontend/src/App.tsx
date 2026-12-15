@@ -144,14 +144,19 @@ function App(){
      },{enableHighAccuracy:true,timeout:20000,maximumAge:0});
     }catch{fail("Could not request your location. Check that this page is open over HTTPS and browser location access is available.");}
    };
-   // A denied permission cannot display another native prompt. Otherwise request
-   // a fresh GPS position immediately when PDrive opens.
+   // Always call the geolocation API first. This is the browser request that
+   // can display its native Allow/Block prompt when permission is still Ask.
+   // Do not let Permissions API state suppress the actual request.
+   requestPosition();
+   // Read permission state only for diagnostics; never use it to skip GPS.
    if(navigator.permissions?.query){
     navigator.permissions.query({name:"geolocation" as PermissionName}).then(permission=>{
-     if(permission.state==="denied"){fail(messages[1]);}
-     else{requestPosition();}
-    }).catch(requestPosition);
-   }else{requestPosition();}
+     if(permission.state==="denied"&&!finished){
+      setLocationError("Chrome or your device currently blocks location for this site. The browser will not show another permission popup until the site permission is reset to Ask or Allow.");
+      setLocationOpen(true);
+     }
+    }).catch(()=>undefined);
+   }
   };
   useEffect(()=>{if(selected?.code==="PDrive"&&!pickupCoords)chooseLocation();},[selected?.code]);
   useEffect(()=>{if(selected?.code!=="PDrive"||destinationCoords||destination.trim().length<3){setDestinationSuggestions([]);setDestinationLoading(false);return;}let active=true;const timer=window.setTimeout(async()=>{setDestinationLoading(true);try{const params=new URLSearchParams({q:destination,limit:"6",lang:"en"});if(pickupCoords){params.set("lat",String(pickupCoords.lat));params.set("lon",String(pickupCoords.lon));}const response=await fetch("https://photon.komoot.io/api/?"+params.toString());if(!response.ok)throw new Error("Place search unavailable");const data=await response.json();if(active)setDestinationSuggestions((data.features||[]).map((feature:any)=>{const p=feature.properties||{};const c=feature.geometry?.coordinates||[];return {label:[p.name,p.street,p.district,p.city||p.town||p.village,p.state,p.country].filter((v,i,a)=>v&&a.indexOf(v)===i).join(", "),lat:c[1],lon:c[0],type:p.type};}).filter((place:any)=>place.label&&Number.isFinite(place.lat)&&Number.isFinite(place.lon)));}catch{if(active)setDestinationSuggestions([]);}finally{if(active)setDestinationLoading(false);}},350);return()=>{active=false;window.clearTimeout(timer);};},[destination,destinationCoords,pickupCoords,selected?.code]);
