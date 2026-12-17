@@ -1,0 +1,4 @@
+import type {ErrorRequestHandler,RequestHandler} from "express";
+export class AppError extends Error { constructor(public statusCode:number,message:string,public details?:unknown){super(message);} }
+export const notFoundHandler:RequestHandler=(req,res)=>{res.status(404).json({error:"NOT_FOUND",message:`No route for ${req.method} ${req.path}`});};
+export const errorHandler:ErrorRequestHandler=(err,_req,res,_next)=>{const code=err instanceof AppError?err.statusCode:500;if(code>=500)console.error(err);res.status(code).json({error:code===500?"INTERNAL_ERROR":"APPLICATION_ERROR",message:code===500?"Unexpected server error":err.message,...(err instanceof AppError&&err.details?{details:err.details}:{})});};
