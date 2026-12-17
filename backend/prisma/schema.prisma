@@ -81,10 +81,15 @@ model OrderItem {
 model Ride {
   id String @id @default(cuid())
   reference String @unique
+  customerName String
+  customerPhone String
   pickup String
   destination String
   rideType String
   fare Decimal @db.Decimal(14,2)
   status String @default("REQUESTED")
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([status, createdAt])
+  @@index([customerPhone, createdAt])
 }
