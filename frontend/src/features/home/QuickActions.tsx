@@ -1,0 +1,1 @@
+export function QuickActions({onNavigate}:{onNavigate:(id:string)=>void}){return <div className="pp-grid">{["PPay","PMart","PMove"].map(s=><button className="pp-tile" key={s} onClick={()=>onNavigate(s.toLowerCase())}>{s}</button>)}</div>}
