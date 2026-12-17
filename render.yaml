@@ -15,9 +15,9 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
-  - type: web
+
+  - type: static
     name: pataplug-frontend
-    runtime: static
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist
