@@ -10,6 +10,7 @@ const rides=[
 ];
 
 type BookingResult={booking:{reference:string;status:string;fare:string|number};message:string};
+const validKenyanPhone=(value:string)=>/^(?:\\+254|254|0)7\\d{8}$/.test(value.replace(/[\\s-]/g,""));
 
 export function PMovePage(){
   const [name,setName]=useState("");
@@ -23,10 +24,11 @@ export function PMovePage(){
   const ride=rides.find(r=>r.id===selected)||rides[0];
 
   async function bookRide(){
+    if(!validKenyanPhone(phone)){setError("Enter a valid Kenyan mobile number, for example 0712345678 or +254712345678.");return;}
     setBusy(true);setError("");setResult(null);
     try{
       const response=await apiPost<BookingResult>("/api/v1/pmove/bookings",{
-        customerName:name,customerPhone:phone,pickup,destination:dropoff,rideType:selected
+        customerName:name,customerPhone:phone.replace(/[\\s-]/g,""),pickup,destination:dropoff,rideType:selected
       });
       setResult(response);
     }catch(e){setError(e instanceof Error?e.message:"Unable to submit ride request.");}
@@ -59,7 +61,7 @@ export function PMovePage(){
     </button>)}</div>
     <p className="pp-pmove-fare-note">Displayed prices are starting fares, not a confirmed trip quote. The final fare must be agreed before the trip starts.</p>
     {error&&<div className="pp-toast" role="alert">{error}</div>}
-    <button className="pp-btn-amber" style={{width:"100%",marginTop:12}} disabled={busy||!name.trim()||!phone.trim()||pickup.trim().length<3||dropoff.trim().length<3} onClick={bookRide}>{busy?"Sending request…":`Request ${ride.name} · From KES ${ride.fare}`}</button>
-    <p className="pp-pmove-footnote">Submitting creates a ride request. It does not charge you or guarantee a driver until PMove confirms an assignment.</p>
+    <button className="pp-btn-amber" style={{width:"100%",marginTop:12}} disabled={busy||!name.trim()||!validKenyanPhone(phone)||pickup.trim().length<3||dropoff.trim().length<3} onClick={bookRide}>{busy?"Sending request…":`Request ${ride.name} · From KES ${ride.fare}`}</button>
+    <p className="pp-pmove-footnote">Submitting creates a ride request only. Driver matching, live driver tracking and in-app ride payment are not connected yet.</p>
   </>;
 }
