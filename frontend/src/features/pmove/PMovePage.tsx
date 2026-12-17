@@ -10,7 +10,7 @@ const rides=[
 ];
 
 type BookingResult={booking:{reference:string;status:string;fare:string|number};message:string};
-const validKenyanPhone=(value:string)=>/^(?:\\+254|254|0)7\\d{8}$/.test(value.replace(/[\\s-]/g,""));
+const validKenyanPhone=(value:string)=>/^(?:\+254|254|0)7\d{8}$/.test(value.replace(/[\s-]/g,""));
 
 export function PMovePage(){
   const [name,setName]=useState("");
