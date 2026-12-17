@@ -1,0 +1,1 @@
+import {z} from "zod";export const sendMoneySchema=z.object({phoneNumber:z.string().min(9).max(15),amount:z.number().positive().max(250000),note:z.string().max(80).optional()});
