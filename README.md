@@ -1,31 +1,28 @@
 # PataPlug
 
-A unified, responsive PataPlug application preview with shared UI across PPay, PMart and PMove.
+PataPlug is split into two independently deployable applications in this repository. This release is a responsive demo with sample data and no login or registration.
 
-## Included
-- Responsive desktop workspace with sidebar navigation.
-- Mobile application layout with bottom navigation and compact screens.
-- Shared design language, typography, cards, controls and page structure.
-- Home dashboard, Explore, PPay, PMart, PMove, Activity, Basket, Account and Settings.
-- Demo wallet balance, transactions, product catalogue, saved products, basket quantities, ride selection and booking review.
-- Local demo interactions; no authentication, backend, payment gateway or real dispatch.
+## Structure
+- `frontend/` — React + Vite customer application (Render Static Site).
+- `backend/` — Express API and demo data (Render Web Service).
 
-## Run locally
-```bash
-npm install
-npm run dev
-```
+## Frontend deployment (Render Static Site)
+- Root Directory: `frontend`
+- Build Command: `npm install && npm run build`
+- Publish Directory: `dist`
+- Environment: `VITE_API_URL=https://YOUR-BACKEND.onrender.com`
 
-## Build
-```bash
-npm run build
-npm run preview
-```
+Local run: `cd frontend && npm install && npm run dev`
 
-## Demo safety
-All balances, transaction records, catalogue entries, prices and ride estimates are sample data. Demo actions only update in-memory React state for the current browser session. They do not transfer funds, contact merchants, create real orders or dispatch drivers.
+## Backend deployment (Render Web Service)
+- Root Directory: `backend`
+- Build Command: `npm install`
+- Start Command: `npm start`
+- Environment: `FRONTEND_ORIGIN=https://YOUR-FRONTEND.onrender.com`
 
-## Deployment
-Configured for a standard Vite static deployment:
-- Build command: `npm install && npm run build`
-- Publish directory: `dist`
+Local run: `cd backend && npm install && npm run dev`
+
+API endpoints: `GET /health` and `GET /api/v1/demo/overview`.
+
+## Demo limitations
+PPay balances and transactions, PMart products and basket actions, and PMove ride estimates are demonstration data. No real funds are transferred, orders placed, or drivers dispatched. Authentication and registration are intentionally excluded. Production payments, commerce, transport, identity and persistent storage are not yet connected.
