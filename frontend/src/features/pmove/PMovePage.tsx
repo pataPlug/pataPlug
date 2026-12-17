@@ -1,0 +1,1 @@
+import{RoutePicker}from"./RoutePicker";import{RideSelector}from"./RideSelector";export function PMovePage(){return <><div className="pp-heading"><small>GET THERE WITH EASE</small><h1>PMove</h1><p>Find a ride for your next trip.</p></div><div className="pp-map">Map preview · Maps integration planned</div><RoutePicker/><h3>Ride options · Estimated demo fares</h3><RideSelector/></>}
