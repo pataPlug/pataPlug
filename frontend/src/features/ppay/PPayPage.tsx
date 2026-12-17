@@ -18,7 +18,7 @@ export function PPayPage(){
  const [error,setError]=useState("");
  const [transactions]=useState<Tx[]>([]);
  const numericAmount=Number(amount);
- const validPhone=/^(?:\\+?254|0)?7\\d{8}$/.test(phone.replace(/[\\s-]/g,""));
+ const validPhone=/^(?:\+?254|0)?7\d{8}$/.test(phone.replace(/[\s-]/g,""));
  const validAmount=Number.isFinite(numericAmount)&&numericAmount>=1&&Number.isInteger(numericAmount);
  const balanceLabel="Balance unavailable";
  const start=(next:Action)=>{setAction(next);setPhone("");setAmount("");setError("");setScreen("action");};
