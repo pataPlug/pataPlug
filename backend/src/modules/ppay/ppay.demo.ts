@@ -1,1 +1,5 @@
-export const ppayDemo={wallet:{currency:"KES",balance:24850},paymentMethods:["M-Pesa","Bank card"],actions:["Send money","Pay merchant","Buy airtime"]};
+export const ppayDemo={
+  wallet:{currency:"KES",balance:null,status:"NOT_CONNECTED"},
+  paymentMethods:[],
+  actions:["Deposit","Withdraw","Send Money"]
+};
