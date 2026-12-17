@@ -1,0 +1,1 @@
+export function ProductGrid(){return <div className="pp-products"/>}
