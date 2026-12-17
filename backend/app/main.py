@@ -16,6 +16,7 @@ engine=create_engine(DATABASE_URL,pool_pre_ping=True,connect_args=connect_args)
 SessionLocal=sessionmaker(bind=engine,autoflush=False,expire_on_commit=False)
 SECRET=os.getenv("JWT_SECRET","local-development-secret-change-before-deploy")
 EXPIRE=int(os.getenv("JWT_EXPIRE_MINUTES","10080"))
+ADMIN_EMAIL=os.getenv("ADMIN_EMAIL","").strip().lower()
 passwords=PasswordHash.recommended()
 bearer=HTTPBearer(auto_error=False)
 
@@ -115,6 +116,7 @@ class Register(BaseModel):
     email:EmailStr
     password:str=Field(min_length=10,max_length=128)
     phone:str|None=None
+    role:str="customer"
 class Login(BaseModel):
     email:EmailStr
     password:str
@@ -122,7 +124,9 @@ class Login(BaseModel):
 def register(body:Register,s:Session=Depends(db)):
     email=str(body.email).lower()
     if s.query(User).filter_by(email=email).first(): raise HTTPException(409,"An account with this email already exists.")
-    u=User(name=body.name.strip(),email=email,phone=body.phone,password_hash=passwords.hash(body.password))
+    if body.role not in ("customer","seller","driver"): raise HTTPException(400,"Choose a valid account type.")
+    assigned_role="admin" if ADMIN_EMAIL and email==ADMIN_EMAIL else body.role
+    u=User(name=body.name.strip(),email=email,phone=body.phone,password_hash=passwords.hash(body.password),role=assigned_role)
     s.add(u);s.commit();s.refresh(u)
     return {"access_token":token_for(u),"token_type":"bearer","user":user_out(u)}
 @app.post("/api/v1/auth/login")
