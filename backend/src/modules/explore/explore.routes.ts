@@ -1,0 +1,1 @@
+import {Router} from "express";import {exploreDemo} from "./explore.demo.js";export const exploreRouter=Router();exploreRouter.get("/",(_req,res)=>res.json(exploreDemo));
