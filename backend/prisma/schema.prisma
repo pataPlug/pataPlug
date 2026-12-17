@@ -81,8 +81,8 @@ model OrderItem {
 model Ride {
   id String @id @default(cuid())
   reference String @unique
-  customerName String
-  customerPhone String
+  customerName String @default("")
+  customerPhone String @default("")
   pickup String
   destination String
   rideType String
