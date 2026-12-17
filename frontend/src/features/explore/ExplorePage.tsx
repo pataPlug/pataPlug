@@ -1,0 +1,1 @@
+export function ExplorePage({onNavigate}:{onNavigate:(id:string)=>void}){return <><div className="pp-heading"><small>ONE PLATFORM</small><h1>Explore</h1><p>Everyday services, all connected.</p></div>{["PPay","PMart","PMove"].map(s=><button className="pp-explore-item" key={s} onClick={()=>onNavigate(s.toLowerCase())}><b>{s}</b><span>Explore {s} →</span></button>)}</>}
