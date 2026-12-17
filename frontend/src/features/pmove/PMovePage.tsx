@@ -1,4 +1,5 @@
 import {useState} from "react";
+import "./PMovePage.css";
 import {apiPost} from "../../core/api.js";
 
 const rides=[
