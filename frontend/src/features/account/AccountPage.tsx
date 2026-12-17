@@ -1,0 +1,1 @@
+export function AccountPage(){return <><div className="pp-heading"><small>YOUR SPACE</small><h1>Account</h1><p>Manage your PataPlug preferences.</p></div><section className="pp-card"><b>Demo User</b><p>Demo profile · No account registered</p><small>Personal details · Privacy & security · Preferences</small></section></>}
