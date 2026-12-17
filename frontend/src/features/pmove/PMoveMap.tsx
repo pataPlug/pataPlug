@@ -43,7 +43,7 @@ export function PMoveMap({pickup,destination,onPickupChange,onDestinationChange}
  useEffect(()=>{
   let cancelled=false;
   const timer=window.setTimeout(async()=>{
-   if(pickup.trim().length<3){setPickupPoint(current);return;}
+   if(pickup.trim().length<3||pickup.trim()==="My current location"){setPickupPoint(current);return;}
    try{const p=await searchPlace(pickup);if(!cancelled)setPickupPoint(p);}
    catch(e){if(!cancelled)setMapError(e instanceof Error?e.message:"Could not find pickup.");}
   },650);
