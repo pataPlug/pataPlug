@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowRight, ArrowUpRight, CarFront, Check, ChevronRight, Clock3,
   CreditCard, MapPin, Menu, ShieldCheck, Wallet, X,
@@ -28,7 +28,7 @@ export default function App() {
       .catch(() => undefined);
   }, []);
 
-  function submitRide(event: React.FormEvent<HTMLFormElement>) {
+  function submitRide(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!destination.trim()) {
       setNotice("Enter your destination to continue.");
