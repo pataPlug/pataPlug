@@ -1,0 +1,1 @@
+import type{ReactNode}from"react";export function Modal({title,children,onClose}:{title:string;children:ReactNode;onClose:()=>void}){return <div className="pp-modal-backdrop"><section className="pp-modal"><header><b>{title}</b><button onClick={onClose}>Close</button></header>{children}</section></div>}
