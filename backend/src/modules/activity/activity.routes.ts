@@ -1,1 +1,7 @@
-import {Router} from "express";import {activityService} from "./activity.service.js";export const activityRouter=Router();activityRouter.get("/",(req,res)=>res.json({transactions:activityService.list(typeof req.query.service==="string"?req.query.service:undefined),mode:"demo"}));
+import {Router} from "express";
+export const activityRouter=Router();
+activityRouter.get("/",(_req,res)=>res.json({
+  transactions:[],
+  mode:"not_connected",
+  message:"Transaction history will appear here after authenticated, verified transactions are enabled."
+}));
