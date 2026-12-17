@@ -1,0 +1,1 @@
+import {Router} from "express";import {activityService} from "./activity.service.js";export const activityRouter=Router();activityRouter.get("/",(req,res)=>res.json({transactions:activityService.list(typeof req.query.service==="string"?req.query.service:undefined),mode:"demo"}));
