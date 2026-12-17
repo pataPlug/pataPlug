@@ -1,5 +1,6 @@
 import {useState} from "react";
 import "./PMovePage.css";
+import {PMoveMap} from "./PMoveMap.js";
 import {apiPost} from "../../core/api.js";
 
 const rides=[
@@ -44,6 +45,7 @@ export function PMovePage(){
   return <>
     <div className="pp-heading"><div style={{display:"flex",alignItems:"center",gap:8}}><span style={{color:"var(--pp-green)",fontSize:20}}>‹</span><h1>PMove Rides</h1></div></div>
     <div className="pp-pmove-intro"><strong>Where would you like to go?</strong><span>Enter your trip details to request a ride.</span></div>
+    <PMoveMap pickup={pickup} destination={dropoff} onPickupChange={setPickup} onDestinationChange={setDropoff}/>
     <div className="pp-route-form">
       <div className="pp-field"><label>Passenger name</label><input className="pp-input" value={name} onChange={e=>setName(e.target.value)} placeholder="Your full name" autoComplete="name"/></div>
       <div className="pp-field"><label>Mobile number</label><input className="pp-input" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="07XX XXX XXX" inputMode="tel" autoComplete="tel"/></div>
