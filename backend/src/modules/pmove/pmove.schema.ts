@@ -1,0 +1,1 @@
+import {z} from "zod";export const rideEstimateSchema=z.object({pickup:z.string().min(2),destination:z.string().min(2)});
