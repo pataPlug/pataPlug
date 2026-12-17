@@ -1,0 +1,1 @@
+import {pmartDemo} from "./pmart.demo.js";export const pmartService={categories:()=>pmartDemo.categories,products:(category?:string)=>category?pmartDemo.products.filter(p=>p.category===category):pmartDemo.products};
