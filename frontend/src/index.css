@@ -83,3 +83,11 @@ body{background:var(--pp-bg);font-family:'Plus Jakarta Sans',Arial,sans-serif}
  .pp-product-photo{height:94px}
  .pp-heading h1{font-size:21px}
 }
+
+
+.pp-wallet h2{font-size:25px;line-height:1.25;font-weight:700;letter-spacing:-.4px;margin-top:6px}
+.pp-wallet>button{margin-top:13px;border:1px solid rgba(255,255,255,.45);border-radius:8px;background:rgba(255,255,255,.12);color:#fff;padding:9px 12px;font-size:11px;font-weight:700}
+.pp-content>h3{margin:17px 0 8px}
+.pp-content>.pp-row{margin:18px 0 9px}
+.pp-content>.pp-card{margin-top:0}
+.pp-content>.pp-heading+section.pp-wallet{margin-top:0}
