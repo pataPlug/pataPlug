@@ -28,7 +28,7 @@ export function PMovePage(){
     setBusy(true);setError("");setResult(null);
     try{
       const response=await apiPost<BookingResult>("/api/v1/pmove/bookings",{
-        customerName:name,customerPhone:phone.replace(/[\\s-]/g,""),pickup,destination:dropoff,rideType:selected
+        customerName:name,customerPhone:phone.replace(/[\s-]/g,""),pickup,destination:dropoff,rideType:selected
       });
       setResult(response);
     }catch(e){setError(e instanceof Error?e.message:"Unable to submit ride request.");}
