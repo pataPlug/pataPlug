@@ -43,12 +43,12 @@ export function PMoveMap({pickup,destination,onPickupChange,onDestinationChange}
  useEffect(()=>{
   let cancelled=false;
   const timer=window.setTimeout(async()=>{
-   if(pickup.trim().length<3||pickup.trim()==="My current location"){setPickupPoint(current);return;}
+   if(pickup.trim().length<3||pickup.trim()==="My current location"){return;}
    try{const p=await searchPlace(pickup);if(!cancelled)setPickupPoint(p);}
    catch(e){if(!cancelled)setMapError(e instanceof Error?e.message:"Could not find pickup.");}
   },650);
   return ()=>{cancelled=true;window.clearTimeout(timer);};
- },[pickup,current]);
+ },[pickup]);
 
  useEffect(()=>{
   let cancelled=false;
@@ -92,7 +92,7 @@ export function PMoveMap({pickup,destination,onPickupChange,onDestinationChange}
  }
 
  return <section className="pmove-map-panel">
-  <div className="pmove-map-heading"><div><strong>Live map</strong><span>Current streets · Device location</span></div><button type="button" onClick={useMyLocation}>◎ Use my location</button></div>
+  <div className="pmove-map-heading"><div><strong>Map & location</strong><span>Road map · Device GPS when permitted</span></div><button type="button" onClick={useMyLocation}>◎ Use my location</button></div>
   <MapContainer center={center} zoom={13} scrollWheelZoom className="pmove-map-canvas">
    <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>
    {current&&<Marker position={[current.lat,current.lon]} icon={greenIcon}/>}
@@ -103,6 +103,6 @@ export function PMoveMap({pickup,destination,onPickupChange,onDestinationChange}
   </MapContainer>
   <div className="pmove-map-controls"><button type="button" onClick={useMyLocation}>Locate me</button><button type="button" onClick={findLocations} disabled={searching}>{searching?"Finding route…":"Show route"}</button>{distance&&<strong>{distance}</strong>}</div>
   {mapError&&<p className="pmove-map-error">{mapError}</p>}
-  <p className="pmove-map-attribution">Map data © OpenStreetMap contributors · Route via OSRM. Traffic conditions are not included.</p>
+  <p className="pmove-map-attribution">Map data © OpenStreetMap contributors · Route via OSRM. Live driver tracking and traffic conditions are not connected.</p>
  </section>;
 }
