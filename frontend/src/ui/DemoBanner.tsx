@@ -1,0 +1,1 @@
+export function DemoBanner(){return <div className="pp-demo-banner">DEMO MODE · Sample data only · No real payments or bookings</div>}
