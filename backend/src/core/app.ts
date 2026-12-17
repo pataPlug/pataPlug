@@ -11,7 +11,7 @@ import {exploreRouter} from "../modules/explore/explore.routes.js";
 import {activityRouter} from "../modules/activity/activity.routes.js";
 
 export const app=express();
-const configuredOrigins=env.FRONTEND_ORIGIN.split(",").map(value=>value.trim().replace(/\\/$/,"")).filter(Boolean);
+const configuredOrigins=env.FRONTEND_ORIGIN.split(",").map(value=>value.trim().replace(/\/$/,"")).filter(Boolean);
 const allowedOrigins=new Set([...configuredOrigins,"https://pataplug.onrender.com"]);
 if(env.NODE_ENV!=="production")allowedOrigins.add("http://localhost:5173");
 app.disable("x-powered-by");
