@@ -138,3 +138,82 @@ body{background:var(--pp-bg);font-family:'Plus Jakarta Sans',Arial,sans-serif}
 .pp-pay-disclaimer{font-size:10px;color:#8a5b16;background:#fff8e8;border-radius:8px;padding:9px}
 .pp-pay-dismiss{justify-self:start;background:#f1f3f5;color:#344054}
 @media(max-width:380px){.pp-pay-actions{gap:6px}.pp-pay-actions button b{font-size:10px}.pp-pay-amount{font-size:25px}}
+
+
+/* PPay reference layout: compact mobile wallet and two-column desktop workspace */
+.pp-pay-page{max-width:1080px;margin:0 auto}
+.pp-pay-page-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:16px}
+.pp-pay-page-heading h1{font-size:22px;line-height:1.25;font-weight:750;letter-spacing:-.45px}
+.pp-pay-page-heading p{font-size:12px;color:var(--pp-text-muted);margin-top:4px}
+.pp-pay-user{display:flex;align-items:center;gap:10px;color:var(--pp-text-muted);font-size:11px}
+.pp-pay-user b{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:#e9efeb;color:var(--pp-green);font-size:11px}
+.pp-pay-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:17px}
+.pp-pay-left,.pp-pay-right{min-width:0}
+.pp-pay-balance{background:#0d6848;color:#fff;border-radius:15px;padding:16px 17px;min-height:132px;box-shadow:0 5px 14px rgba(13,104,72,.08)}
+.pp-pay-wallet-top{display:flex;align-items:center;gap:8px}
+.pp-pay-wallet-mark{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:rgba(255,255,255,.16);font-size:13px;font-weight:800}
+.pp-pay-wallet-top>b{font-size:11px;font-weight:700;flex:1}
+.pp-pay-wallet-top>button{border:0;background:transparent;color:#e6f2ec;font-size:10px;font-weight:600}
+.pp-pay-balance-label{display:block;margin-top:15px;color:#dcece4;font-size:10px}
+.pp-pay-balance .pp-pay-amount{font-size:27px;font-weight:750;letter-spacing:-.55px;margin-top:3px}
+.pp-pay-form-card{margin-top:12px;padding:14px 15px}
+.pp-pay-segments{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:#f0f2f2;border-radius:999px;padding:3px;margin-bottom:14px}
+.pp-pay-segments button{min-width:0;border:0;background:transparent;border-radius:999px;padding:9px 5px;color:#596570;font-size:10px;font-weight:700;white-space:nowrap}
+.pp-pay-segments button.active{background:#e6a52e;color:#26313a;box-shadow:0 1px 2px rgba(16,24,40,.08)}
+.pp-pay-form-heading h2{font-size:14px;font-weight:750}
+.pp-pay-form-heading p{font-size:10px;line-height:1.45;color:var(--pp-text-muted);margin:4px 0 13px}
+.pp-pay-form-card .pp-form{gap:10px}
+.pp-pay-phone-input{display:flex;align-items:center;gap:0}
+.pp-pay-phone-input>span{height:41px;display:flex;align-items:center;padding:0 10px;border:1px solid #dfe4e8;border-right:0;border-radius:9px 0 0 9px;background:#f7f8f8;color:#45515d;font-size:11px;font-weight:700}
+.pp-pay-phone-input .pp-input{border-radius:0 9px 9px 0}
+.pp-pay-amount-input .pp-input{height:41px;font-size:17px}
+.pp-pay-guidance{display:flex;align-items:flex-start;gap:7px;color:#596b60;font-size:10px;line-height:1.4}
+.pp-pay-guidance span{color:#9a741e;font-weight:800}
+.pp-pay-quick-label{font-size:10px;color:#687481;font-weight:700;margin-top:1px}
+.pp-pay-quick-amounts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.pp-pay-quick-amounts button{border:1px solid #e5e8e8;border-radius:8px;background:#fff;padding:8px 3px;color:#46525d;font-size:10px;font-weight:700}
+.pp-pay-quick-amounts button.active{border-color:#d49a28;background:#fff8e8;color:#72500d}
+.pp-pay-submit{width:100%;min-height:43px;border:0;border-radius:9px;background:#e6a52e;color:#202b33;font-size:11px;font-weight:800;margin-top:2px}
+.pp-pay-submit:hover{background:#d99a25}
+.pp-pay-transactions>.pp-row{margin-bottom:9px}
+.pp-pay-transactions h2,.pp-pay-recipients h2{font-size:13px;font-weight:750}
+.pp-pay-transactions>.pp-row button{border:0;background:transparent;color:var(--pp-green);font-size:10px;font-weight:700}
+.pp-pay-transaction-list{padding:2px 12px}
+.pp-pay-transaction{display:flex;align-items:center;gap:9px;padding:11px 0;border-bottom:1px solid #edf0f0}
+.pp-pay-transaction:last-child{border-bottom:0}
+.pp-pay-tx-icon{width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;border-radius:50%;font-size:16px;font-weight:800}
+.pp-pay-tx-icon.in{background:#eaf4ed;color:#16734f}
+.pp-pay-tx-icon.out{background:#f0f2f3;color:#596675}
+.pp-pay-tx-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.pp-pay-tx-copy b{font-size:10px;font-weight:700}
+.pp-pay-tx-copy small{font-size:8px;color:#77828c;white-space:normal;line-height:1.35}
+.pp-pay-transaction>b{font-size:10px;white-space:nowrap}
+.pp-pay-transaction .positive{color:#16734f}
+.pp-pay-transaction .negative{color:#263442}
+.pp-pay-recipients{margin-top:17px}
+.pp-pay-recipients h2{margin-bottom:9px}
+.pp-pay-recipient-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.pp-pay-recipient-list button{display:flex;align-items:center;gap:8px;min-width:0;padding:9px;border:1px solid var(--pp-border);border-radius:10px;background:#fff;text-align:left}
+.pp-pay-recipient-list button>span{width:27px;height:27px;flex:0 0 27px;display:grid;place-items:center;border-radius:50%;background:#edf2ef;color:#42624f;font-size:9px;font-weight:800}
+.pp-pay-recipient-list button>b{font-size:9px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp-pay-preview{display:grid;gap:9px;margin-top:12px;padding:12px;background:#fffaf0;border:1px solid #f1dfb9;border-radius:10px}
+.pp-pay-preview h2{font-size:12px}
+.pp-pay-preview-line{display:flex;justify-content:space-between;gap:8px;font-size:10px}
+.pp-pay-preview-line span,.pp-pay-preview>p{color:#687481}
+.pp-pay-preview>p{font-size:9px;line-height:1.4}
+.pp-pay-preview>button{justify-self:start;border:0;background:transparent;color:#735315;font-size:10px;font-weight:700}
+.pp-pay-demo-tag{font-size:9px;color:#7a5a13;background:#fff0c9;padding:4px 7px;border-radius:20px;font-weight:700}
+@media(min-width:900px){
+ .pp-pay-page{max-width:1080px}
+ .pp-pay-layout{grid-template-columns:minmax(0,1.05fr) minmax(330px,.95fr);gap:22px;align-items:start}
+ .pp-pay-right{display:grid;gap:18px}
+ .pp-pay-form-card{padding:17px}
+ .pp-pay-balance{min-height:146px;padding:18px}
+ .pp-pay-recipient-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:390px){
+ .pp-pay-page-heading h1{font-size:20px}
+ .pp-pay-segments button{font-size:9px;padding:9px 2px}
+ .pp-pay-quick-amounts{gap:4px}
+ .pp-pay-quick-amounts button{font-size:9px}
+}
