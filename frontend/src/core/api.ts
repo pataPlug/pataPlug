@@ -1,0 +1,1 @@
+const base=(import.meta.env.VITE_API_URL||"").replace(/\/$/,"");export async function apiGet<T>(path:string):Promise<T>{if(!base)throw new Error("VITE_API_URL is not configured");const r=await fetch(`${base}${path}`);if(!r.ok)throw new Error(`API request failed: ${r.status}`);return r.json() as Promise<T>}
