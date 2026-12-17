@@ -69,7 +69,7 @@ export function PPayPage(){
         </section>
         <section className="pp-pay-recipients">
           <h2>Quick recipients</h2>
-          <div className="pp-pay-recipient-list">{recipients.map(item=><button type="button" key={item.initials} onClick={()=>{setAction("Send Money");setPhone(item.initials==="KO"?"0712345678":item.initials==="JW"?"0722345678":"");setPreview(false);}}><span>{item.initials}</span><b>{item.name}</b></button>)}</div>
+          <div className="pp-pay-recipient-list">{recipients.map(item=><button type="button" key={item.initials} onClick={()=>{setAction("Send Money");setPhone("");setPreview(false);}}><span>{item.initials}</span><b>{item.name}</b></button>)}</div>
         </section>
       </aside>
     </div>
