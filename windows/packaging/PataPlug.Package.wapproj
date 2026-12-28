@@ -35,7 +35,7 @@
     <AppxPackageSigningEnabled>true</AppxPackageSigningEnabled>
     <AppxManifest>Package.appxmanifest</AppxManifest>
     <AppxPackageDir>$(MSBuildThisFileDirectory)..\..\artifacts\store\</AppxPackageDir>
-    <AppxSymbolPackageEnabled>true</AppxSymbolPackageEnabled>
+    <AppxSymbolPackageEnabled>false</AppxSymbolPackageEnabled>
     <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
   </PropertyGroup>
   <ItemGroup>
@@ -43,6 +43,7 @@
     <ProjectReference Include="..\src\PataPlug.WiFi\PataPlug.WiFi.csproj">
       <SkipGetTargetFrameworkProperties>True</SkipGetTargetFrameworkProperties>
       <PublishProfile>Properties\PublishProfiles\win-$(Platform).pubxml</PublishProfile>
+      <AdditionalProperties>PublishSingleFile=true;EnableCompressionInSingleFile=true;SelfContained=true;RuntimeIdentifier=win-x64</AdditionalProperties>
     </ProjectReference>
   </ItemGroup>
   <ItemGroup>
