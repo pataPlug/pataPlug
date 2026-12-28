@@ -6,6 +6,7 @@
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <ProjectGuid>{2D17D6A7-87E5-4CB7-9E6B-7C3F15B8D09A}</ProjectGuid>
     <AssemblyName>PataPlug.WiFi</AssemblyName>
     <RootNamespace>PataPlug.WiFi</RootNamespace>
     <ApplicationIcon>Assets\pataplug.ico</ApplicationIcon>
