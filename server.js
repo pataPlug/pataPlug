@@ -16,81 +16,17 @@ const MIME = {
   ".ico": "image/x-icon"
 };
 
-async function downloadReleaseAsset(assetName, req, res) {
-  try {
-    const upstreamHeaders = {
-      "User-Agent": "PataPlug-Download-Service",
-      "Accept": "application/octet-stream"
-    };
-    if (req.headers.range) upstreamHeaders.Range = req.headers.range;
-    if (req.headers["if-range"]) upstreamHeaders["If-Range"] = req.headers["if-range"];
-
-    const fileResponse = await fetch(RELEASE_BASE + encodeURIComponent(assetName), {
-      method: req.method === "HEAD" ? "HEAD" : "GET",
-      headers: upstreamHeaders,
-      signal: AbortSignal.timeout(600000)
-    });
-
-    if (!fileResponse.ok || (req.method !== "HEAD" && !fileResponse.body)) {
-      const status = fileResponse.status === 404 ? 503 : (fileResponse.status === 416 ? 416 : 502);
-      const headers = { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" };
-      const contentRange = fileResponse.headers.get("content-range");
-      if (contentRange) headers["content-range"] = contentRange;
-      res.writeHead(status, headers);
-      res.end(fileResponse.status === 404
-        ? "This PataPlug download is being published. Please try again shortly."
-        : "The PataPlug download server could not retrieve this file. Please try again.");
-      return;
-    }
-
-    const headers = {
-      "content-type": "application/octet-stream",
-      "content-disposition": 'attachment; filename="' + assetName + '"',
-      "cache-control": "public, max-age=300",
-      "accept-ranges": fileResponse.headers.get("accept-ranges") || "bytes",
-      "x-content-type-options": "nosniff"
-    };
-    for (const name of ["content-length", "content-range", "etag", "last-modified"]) {
-      const value = fileResponse.headers.get(name);
-      if (value) headers[name] = value;
-    }
-
-    res.writeHead(fileResponse.status, headers);
-    if (req.method === "HEAD") { res.end(); return; }
-
-    const reader = fileResponse.body.getReader();
-    res.on("close", () => {
-      if (!res.writableEnded) reader.cancel().catch(() => {});
-    });
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!res.write(Buffer.from(value))) {
-        await new Promise((resolve, reject) => {
-          res.once("drain", resolve);
-          res.once("error", reject);
-          res.once("close", resolve);
-        });
-        if (res.destroyed) {
-          await reader.cancel().catch(() => {});
-          return;
-        }
-      }
-    }
-    if (!res.destroyed) res.end();
-  } catch (error) {
-    console.error("PataPlug download proxy error:", error);
-    if (!res.headersSent) {
-      res.writeHead(502, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
-      res.end("PataPlug download is temporarily unavailable. Please try again.");
-    } else if (!res.destroyed) {
-      res.destroy(error);
-    }
-  }
+function redirectToRelease(assetName, res) {
+  // Let GitHub/CDN deliver large release assets directly. Render only redirects;
+  // it does not proxy or buffer the executable, avoiding free-instance stream limits.
+  res.writeHead(302, {
+    "location": RELEASE_BASE + encodeURIComponent(assetName),
+    "cache-control": "no-store"
+  });
+  res.end();
 }
 
-const server = http.createServer(async (req, res) => {
+const server = http.createServer((req, res) => {
   const url = new URL(req.url || "/", "http://localhost");
 
   if (url.pathname === "/health" || url.pathname === "/api/health") {
@@ -105,8 +41,8 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (url.pathname === "/downloads/windows") return downloadReleaseAsset("PataPlug-Windows-x64.exe", req, res);
-  if (url.pathname === "/downloads/android") return downloadReleaseAsset("PataPlug-Android.apk", req, res);
+  if (url.pathname === "/downloads/windows") return redirectToRelease("PataPlug-Windows-x64.exe", res);
+  if (url.pathname === "/downloads/android") return redirectToRelease("PataPlug-Android.apk", res);
 
   let pathname;
   try { pathname = decodeURIComponent(url.pathname); }
