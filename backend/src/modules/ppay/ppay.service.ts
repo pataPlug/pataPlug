@@ -1,1 +1,0 @@
-import {ppayDemo} from "./ppay.demo.js";export const ppayService={getWallet:()=>ppayDemo.wallet,getMethods:()=>ppayDemo.paymentMethods,getActions:()=>ppayDemo.actions};

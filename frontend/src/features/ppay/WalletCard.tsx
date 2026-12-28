@@ -1,1 +1,0 @@
-import{formatKES}from"../../core/format";export function WalletCard({balance}:{balance:number}){return <section className="pp-wallet"><small>AVAILABLE BALANCE</small><h2>{formatKES(balance)}</h2></section>}

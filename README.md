@@ -1,11 +1,40 @@
-# PataPlug
+# PataPlug Wi-Fi
 
-Modular everyday-services and money platform. Two separately deployable apps live in this repository: `frontend/` (React + TypeScript + Vite) and `backend/` (Express + TypeScript + Prisma). Phase 1 includes PPay, PMart and PMove with one shared responsive app shell.
+PataPlug Wi-Fi is a cross-platform, permission-respecting internet-sharing toolkit for Windows and Android. It helps people manage a hotspot, inspect connected devices, monitor usage, create QR join cards, and understand the capabilities and restrictions of their hardware and network provider.
 
-Backend shared plumbing lives in `src/core`; external providers in `src/integrations`; every vertical owns a self-contained folder in `src/modules`. Frontend app-wide logic lives in `src/core`, reusable components in `src/ui`, and screens in `src/features`.
+## Project status
 
-Local: backend `cd backend && cp .env.example .env && npm install && npm run db:generate && npm run dev`; frontend `cd frontend && cp .env.example .env && npm install && npm run dev`.
+This repository is the new Wi-Fi-only product. The first implementation establishes native Windows and Android app foundations plus automated release builds. Features are reported as available only when the platform confirms support. The Android app uses the system tethering settings because ordinary third-party apps cannot silently enable or control every hotspot feature on all Android versions. Windows support is being implemented against supported Windows networking APIs; it does not fake a successful start.
 
-Render: root `render.yaml` defines an API Web Service and a Static Site. Configure `FRONTEND_ORIGIN` and PostgreSQL `DATABASE_URL`; frontend receives `VITE_API_URL` from the backend host.
+## Apps
 
-No login or registration is included. Sample balances, products, transactions and fares are demo-only. No live money transfers, checkout or ride dispatch. Daraja and Maps are integration placeholders only.
+- `windows/`: .NET 8 Windows desktop app.
+- `android/`: Kotlin Android app.
+- `.github/workflows/`: Windows and Android build pipelines.
+
+## Build
+
+### Windows
+Install .NET 8 SDK and build on Windows:
+```powershell
+dotnet build windows/PataPlug.WiFi.sln -c Release
+```
+
+### Android
+Install JDK 17 and Android SDK:
+```bash
+cd android
+./gradlew assembleDebug
+```
+
+GitHub Actions builds Windows and Android artifacts on pushes and tags.
+
+## Network and legal boundaries
+
+PataPlug Wi-Fi shares only connections the user is authorized to use, and only when the operating system, device hardware, subscription and network provider permit tethering. It does not crack Wi-Fi passwords, capture credentials, bypass captive portals or paid access, evade device limits, or spoof device identities. For paid/guest Wi-Fi, sign in through the provider's official portal first and follow its sharing rules.
+
+## Platform limitations
+
+- Android hotspot control is restricted by Android version, manufacturer firmware and privileged permissions. On ordinary phones, PataPlug opens the system hotspot panel and guides the user; it never claims that the hotspot started unless the platform confirms it.
+- Windows hotspot availability depends on supported adapters, drivers, Windows version and system policy.
+- Wi-Fi client + hotspot concurrency is hardware/driver dependent.

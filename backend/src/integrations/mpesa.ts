@@ -1,2 +1,0 @@
-/** Safaricom Daraja boundary. Implement OAuth, STK Push, callbacks, verification and reconciliation here. Keep credentials server-side. */
-export interface MpesaPaymentRequest{phoneNumber:string;amount:number;accountReference:string;transactionDescription:string} export const mpesaIntegration={configured:false,environment:"sandbox" as "sandbox"|"production"};

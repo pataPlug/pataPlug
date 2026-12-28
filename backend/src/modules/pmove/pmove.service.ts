@@ -1,1 +1,0 @@
-import {pmoveDemo} from "./pmove.demo.js";export const pmoveService={rideTypes:()=>pmoveDemo.rideTypes};

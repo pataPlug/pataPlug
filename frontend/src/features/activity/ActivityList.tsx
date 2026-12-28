@@ -1,1 +1,0 @@
-import type{Transaction}from"../../core/types";export function ActivityList({items}:{items:Transaction[]}){return <div>{items.map(t=><p key={t.id}>{t.title}</p>)}</div>}

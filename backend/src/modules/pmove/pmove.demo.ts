@@ -1,1 +1,0 @@
-export const pmoveDemo={rideTypes:[{id:"boda",name:"Boda boda",estimatedFare:120,etaMinutes:4},{id:"economy",name:"Economy",estimatedFare:320,etaMinutes:6},{id:"comfort",name:"Comfort",estimatedFare:550,etaMinutes:8}]};

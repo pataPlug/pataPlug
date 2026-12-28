@@ -1,1 +1,0 @@
-export const formatKES=(amount:number)=>new Intl.NumberFormat("en-KE",{style:"currency",currency:"KES",maximumFractionDigits:0}).format(amount);export const formatDate=(value:string|Date)=>new Intl.DateTimeFormat("en-KE",{dateStyle:"medium"}).format(new Date(value));

@@ -1,1 +1,0 @@
-export const exploreDemo={sections:[{id:"ppay",name:"PPay",description:"Payments, transfers and wallet"},{id:"pmart",name:"PMart",description:"Shopping and everyday essentials"},{id:"pmove",name:"PMove",description:"Ride discovery and booking"}]};

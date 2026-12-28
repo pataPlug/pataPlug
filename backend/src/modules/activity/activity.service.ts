@@ -1,1 +1,0 @@
-import {activityDemo} from "./activity.demo.js";export const activityService={list:(service?:string)=>service?activityDemo.transactions.filter(t=>t.service.toLowerCase()===service.toLowerCase()):activityDemo.transactions};

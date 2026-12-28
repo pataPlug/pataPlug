@@ -1,2 +1,0 @@
-/** Maps provider boundary for geocoding, place search, routes and ETAs. */
-export interface Coordinates{latitude:number;longitude:number} export interface RouteEstimate{distanceKm:number;durationMinutes:number} export const mapsIntegration={configured:false};

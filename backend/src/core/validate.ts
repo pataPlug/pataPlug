@@ -1,2 +1,0 @@
-import type {RequestHandler} from "express"; import type {ZodSchema} from "zod"; import {AppError} from "./errors.js";
-export const validate=(schema:ZodSchema):RequestHandler=>(req,_res,next)=>{const result=schema.safeParse({body:req.body,params:req.params,query:req.query});if(!result.success)return next(new AppError(400,"Invalid request",result.error.flatten()));req.body=result.data.body;next();};

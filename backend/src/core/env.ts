@@ -1,3 +1,0 @@
-import "dotenv/config"; import { z } from "zod";
-const schema=z.object({NODE_ENV:z.enum(["development","test","production"]).default("development"),PORT:z.coerce.number().default(10000),FRONTEND_ORIGIN:z.string().default("http://localhost:5173"),DATABASE_URL:z.string().optional(),DEMO_MODE:z.enum(["true","false"]).default("true")});
-export const env=schema.parse(process.env); export const isDemoMode=env.DEMO_MODE==="true";

@@ -1,1 +1,0 @@
-export function SendMoneyModal({onClose}:{onClose:()=>void}){return <div className="pp-modal"><section><button onClick={onClose}>Close</button><h3>Send money · Demo</h3><p>Demo only. No money will be sent.</p><input placeholder="Phone number"/><input placeholder="Amount (KES)"/></section></div>}

@@ -1,1 +1,0 @@
-import{navigation}from"../core/navigation";export function BottomNav({active,onNavigate}:{active:string;onNavigate:(id:string)=>void}){return <nav className="pp-bottom-nav">{navigation.slice(0,5).map(n=><button key={n.id} className={active===n.id?"active":""} onClick={()=>onNavigate(n.id)}>{n.label}</button>)}</nav>}

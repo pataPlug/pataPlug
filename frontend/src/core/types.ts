@@ -1,1 +1,0 @@
-export type ServiceCode="PPay"|"PMart"|"PMove";export interface Transaction{id:string;title:string;type:string;service:string;date:string;amount:number;status:string}export interface Product{id:string;name:string;category:string;price:number;currency:string;available:boolean}

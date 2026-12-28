@@ -1,1 +1,0 @@
-export function RoutePicker(){return <div className="pp-route"><input placeholder="Pickup location"/><input placeholder="Where to?"/></div>}

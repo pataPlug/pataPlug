@@ -1,1 +1,0 @@
-import{navigation}from"../core/navigation";export function Sidebar({active,onNavigate}:{active:string;onNavigate:(id:string)=>void}){return <aside className="pp-sidebar"><b className="pp-brand">PataPlug</b><nav>{navigation.map(n=><button key={n.id} className={active===n.id?"active":""} onClick={()=>onNavigate(n.id)}>{n.label}</button>)}</nav></aside>}

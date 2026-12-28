@@ -1,1 +1,0 @@
-export function BasketDrawer({count}:{count:number}){return <section className="pp-card">Basket · {count} items · Demo checkout disabled</section>}

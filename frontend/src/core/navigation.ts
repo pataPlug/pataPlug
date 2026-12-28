@@ -1,1 +1,0 @@
-export const navigation=[{id:"home",label:"Home",path:"/"},{id:"ppay",label:"PPay",path:"/ppay"},{id:"pmart",label:"PMart",path:"/pmart"},{id:"pmove",label:"PMove",path:"/pmove"},{id:"explore",label:"Explore",path:"/explore"},{id:"activity",label:"Activity",path:"/activity"},{id:"account",label:"Account",path:"/account"}] as const;

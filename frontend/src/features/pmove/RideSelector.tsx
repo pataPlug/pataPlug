@@ -1,1 +1,0 @@
-export function RideSelector(){return <section className="pp-card">{[["Boda boda","KES 120","4 min"],["Economy","KES 320","6 min"],["Comfort","KES 550","8 min"]].map(([n,f,e])=><div className="pp-transaction" key={n}><b>{n}</b><small>{e}</small><strong>{f}</strong></div>)}</section>}
