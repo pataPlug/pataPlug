@@ -3,9 +3,9 @@ const { Pool } = require("pg");
 
 const API_BASE = "https://vonipay-api.onrender.com/api/v1";
 const PRICE_KES = 12;
-const ACCESS_MS = 24 * 60 * 60 * 1000;
 let pool;
 let schemaReady;
+const checkoutAttempts = new Map();
 
 function db() {
   if (!process.env.DATABASE_URL) throw new Error("Billing database is not configured (DATABASE_URL).");
@@ -162,8 +162,23 @@ async function handleBilling(req, res, url) {
   }
 
   try {
+    if (url.pathname === "/api/billing/health" && req.method === "GET") {
+      if (!process.env.VONIPAY_API_KEY || !process.env.VONIPAY_API_SECRET || !process.env.DATABASE_URL) {
+        send(res, 503, { status: "not_ready", detail: "Billing database or VoniPay credentials are not configured." });
+        return true;
+      }
+      await ready();
+      await db().query("SELECT 1");
+      send(res, 200, { status: "ready", provider: "VoniPay", price_kes: PRICE_KES, duration_hours: 24 });
+      return true;
+    }
     await ready();
     if (url.pathname === "/api/billing/checkout" && req.method === "POST") {
+      const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "unknown").split(",")[0].trim();
+      const now = Date.now();
+      const attempts = (checkoutAttempts.get(ip) || []).filter(t => now - t < 10 * 60 * 1000);
+      if (attempts.length >= 3) { send(res, 429, { detail: "Too many payment prompts. Wait 10 minutes and try again." }); return true; }
+      attempts.push(now); checkoutAttempts.set(ip, attempts);
       const body = await bodyJson(req);
       const phone = normalizePhone(body.phone);
       if (!phone) { send(res, 400, { detail: "Enter a valid Kenyan mobile number." }); return true; }
