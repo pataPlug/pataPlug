@@ -124,6 +124,21 @@ public partial class MainWindow : Window
         catch (Exception ex) { MessageBox.Show(ex.Message, "Unable to open Windows hotspot settings"); }
     }
 
-    private void Update_Click(object sender, RoutedEventArgs e)\n    {\n        try { Process.Start(new ProcessStartInfo("https://pataplug.onrender.com/#downloads") { UseShellExecute = true }); }\n        catch (Exception ex) { MessageBox.Show(ex.Message, "Unable to open PataPlug updates"); }\n    }\n\n    private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshStatus();
+    private void Update_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("https://pataplug.onrender.com/#downloads")
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "Unable to open PataPlug updates");
+        }
+    }
+
+    private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshStatus();
     private static string Format(long bytes) => bytes < 1024 ? $"{bytes} B" : bytes < 1024 * 1024 ? $"{bytes / 1024d:0.0} KB" : $"{bytes / 1024d / 1024d:0.0} MB";
 }
