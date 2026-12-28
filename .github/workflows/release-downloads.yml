@@ -21,10 +21,42 @@ jobs:
       - name: Prepare installer download
         shell: pwsh
         run: Copy-Item publish/windows/PataPlug.WiFi.exe publish/PataPlug-Windows-x64.exe
+      - name: Sign Windows executable (optional)
+        if: ${{ secrets.PATAPLUG_SIGNING_PFX_BASE64 != '' && secrets.PATAPLUG_SIGNING_PFX_PASSWORD != '' }}
+        shell: pwsh
+        env:
+          SIGNING_PFX_BASE64: ${{ secrets.PATAPLUG_SIGNING_PFX_BASE64 }}
+          SIGNING_PFX_PASSWORD: ${{ secrets.PATAPLUG_SIGNING_PFX_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $certPath = Join-Path $env:RUNNER_TEMP 'pataplug-code-signing.pfx'
+          [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:SIGNING_PFX_BASE64))
+          try {
+            $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Filter signtool.exe -Recurse |
+              Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+              Sort-Object FullName -Descending |
+              Select-Object -First 1 -ExpandProperty FullName
+            if (-not $signtool) { throw 'Windows SDK SignTool was not found on this runner.' }
+            & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $certPath /p $env:SIGNING_PFX_PASSWORD publish/PataPlug-Windows-x64.exe
+            if ($LASTEXITCODE -ne 0) { throw 'SignTool failed to sign PataPlug.' }
+            & $signtool verify /pa /v publish/PataPlug-Windows-x64.exe
+            if ($LASTEXITCODE -ne 0) { throw 'SignTool signature verification failed.' }
+          }
+          finally {
+            Remove-Item $certPath -Force -ErrorAction SilentlyContinue
+          }
+      - name: Generate Windows SHA-256 checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash publish/PataPlug-Windows-x64.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  PataPlug-Windows-x64.exe" | Set-Content publish/SHA256SUMS-Windows.txt -Encoding ascii
+          Write-Host "Windows SHA-256: $hash"
       - uses: actions/upload-artifact@v4
         with:
           name: windows-download
-          path: publish/PataPlug-Windows-x64.exe
+          path: |
+            publish/PataPlug-Windows-x64.exe
+            publish/SHA256SUMS-Windows.txt
           if-no-files-found: error
   android:
     runs-on: ubuntu-latest
