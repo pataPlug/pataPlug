@@ -121,8 +121,12 @@ async function serveDownload(assetName, req, res) {
   }
 }
 
-const server = http.createServer((req, res) => {
+const { handleBilling } = require("./billing");
+
+const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || "/", "http://localhost");
+
+  if (await handleBilling(req, res, url)) return;
 
   if (url.pathname === "/health" || url.pathname === "/api/health") {
     res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
