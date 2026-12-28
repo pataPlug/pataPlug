@@ -1,0 +1,13 @@
+{
+  "name": "pataplug-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PataPlug Wi-Fi sharing website and service health endpoint",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
