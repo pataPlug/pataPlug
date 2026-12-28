@@ -208,6 +208,30 @@ async function handleBilling(req, res, url) {
       return true;
     }
 
+    if (url.pathname === "/api/billing/subscription" && req.method === "GET") {
+      const phone = normalizePhone(url.searchParams.get("phone"));
+      if (!phone) { send(res, 400, { detail: "Enter a valid Kenyan mobile number." }); return true; }
+      const result = await db().query(
+        "SELECT expires_at FROM pataplug_subscriptions WHERE phone=$1",
+        [phone]
+      );
+      const expiry = result.rows[0]?.expires_at || null;
+      const active = !!expiry && new Date(expiry).getTime() > Date.now();
+      send(res, 200, { phone, active, expires_at: expiry ? new Date(expiry).toISOString() : null });
+      return true;
+    }
+
+    if (url.pathname === "/api/billing/history" && req.method === "GET") {
+      const phone = normalizePhone(url.searchParams.get("phone"));
+      if (!phone) { send(res, 400, { detail: "Enter a valid Kenyan mobile number." }); return true; }
+      const result = await db().query(
+        "SELECT provider_reference AS reference, amount, status, provider_status, created_at FROM pataplug_payments WHERE phone=$1 ORDER BY created_at DESC LIMIT 50",
+        [phone]
+      );
+      send(res, 200, { payments: result.rows });
+      return true;
+    }
+
     const match = url.pathname.match(/^\/api\/billing\/status\/([A-Za-z0-9_-]{4,100})$/);
     if (match && req.method === "GET") {
       const result = await reconcile(match[1]);
