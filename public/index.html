@@ -3,7 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#07110d">
+  <meta name="theme-color" content="#f4f7f8">
+  <meta name="application-name" content="PataPlug">
+  <link rel="icon" type="image/svg+xml" href="/pataplug-mark.svg">
   <meta name="description" content="PataPlug helps you share a connection you are authorized to use across your devices.">
   <title>PataPlug — Share your connection</title>
   <style>
@@ -12,8 +14,8 @@
     a{color:inherit;text-decoration:none}.wrap{width:min(1120px,calc(100% - 40px));margin:auto}
     header{height:78px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
     .brand{display:flex;align-items:center;gap:12px;font-size:21px;font-weight:800;letter-spacing:-.5px}
-    .mark{width:38px;height:38px;border-radius:13px;background:#07100b;border:1px solid rgba(184,243,75,.35);display:grid;place-items:center;box-shadow:0 8px 30px #0008}
-    .mark svg{width:27px;height:27px}.nav{display:flex;gap:25px;color:var(--muted);font-size:14px}.nav a:hover{color:var(--lime)}
+    .mark{width:42px;height:42px;border-radius:13px;background:#f4f7f8;border:1px solid rgba(17,75,82,.12);display:grid;place-items:center;box-shadow:0 8px 30px #0003;overflow:hidden}
+    .mark img{width:100%;height:100%;object-fit:cover}.nav{display:flex;gap:25px;color:var(--muted);font-size:14px}.nav a:hover{color:var(--lime)}
     .hero{padding:92px 0 74px;display:grid;grid-template-columns:1.1fr .9fr;gap:55px;align-items:center}
     .eyebrow{display:inline-flex;align-items:center;gap:8px;border:1px solid rgba(184,243,75,.24);background:rgba(184,243,75,.07);color:var(--lime);padding:7px 12px;border-radius:99px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
     h1{font-size:clamp(43px,6vw,70px);line-height:1.04;letter-spacing:-3px;margin:22px 0 18px;max-width:680px}
@@ -37,7 +39,7 @@
 <body>
   <header class="wrap">
     <a class="brand" href="/" aria-label="PataPlug home">
-      <span class="mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M7 28 17 10l7 12 5-8 5 8" stroke="#b8f34b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="30" cy="29" r="4" fill="#b8f34b"/></svg></span>
+      <span class="mark" aria-hidden="true"><img src="/pataplug-mark.svg" alt=""></span>
       PataPlug
     </a>
     <nav class="nav"><a href="#features">Features</a><a href="#downloads">Downloads</a><a href="/health">Service status</a></nav>
@@ -47,7 +49,7 @@
       <div>
         <div class="eyebrow"><span>●</span> Your connection, your devices</div>
         <h1>Share your internet.<br><span>Your way.</span></h1>
-        <p class="lead">PataPlug is being built to make sharing a connection you are authorized to use simple across your Windows PC and Android devices.</p>
+        <p class="lead">PataPlug helps you share a connection you are authorized to use across Windows and Android—with clear controls, useful diagnostics and honest device compatibility.</p>
         <div class="actions">
           <a class="btn primary" href="#downloads">Explore downloads ↓</a>
           <a class="btn secondary" href="#features">See what’s coming</a>
