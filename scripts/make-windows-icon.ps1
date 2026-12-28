@@ -19,8 +19,26 @@ $g.DrawArc($pen,178,58,98,140,300,120)
 $g.Dispose()
 $icoPath = Join-Path $PWD 'windows/src/PataPlug.WiFi/Assets/pataplug.ico'
 New-Item -ItemType Directory -Force (Split-Path $icoPath) | Out-Null
-$stream = [System.IO.File]::Create($icoPath)
-$bmp.Save($stream, [System.Drawing.Imaging.ImageFormat]::Png)
-$stream.Dispose()
+# Windows ICO container with a 256x256 PNG image frame.
+$pngStream = New-Object System.IO.MemoryStream
+$bmp.Save($pngStream, [System.Drawing.Imaging.ImageFormat]::Png)
+$pngBytes = $pngStream.ToArray()
+$pngStream.Dispose()
+$icoStream = [System.IO.File]::Create($icoPath)
+$writer = New-Object System.IO.BinaryWriter($icoStream)
+$writer.Write([UInt16]0)       # reserved
+$writer.Write([UInt16]1)       # icon resource
+$writer.Write([UInt16]1)       # image count
+$writer.Write([Byte]0)         # 256px width
+$writer.Write([Byte]0)         # 256px height
+$writer.Write([Byte]0)         # palette
+$writer.Write([Byte]0)         # reserved
+$writer.Write([UInt16]1)       # color planes
+$writer.Write([UInt16]32)      # bits per pixel
+$writer.Write([UInt32]$pngBytes.Length)
+$writer.Write([UInt32]22)      # image data offset
+$writer.Write($pngBytes)
+$writer.Dispose()
+$icoStream.Dispose()
 $bmp.Dispose()
 Write-Host "Generated PataPlug app icon: $icoPath"
