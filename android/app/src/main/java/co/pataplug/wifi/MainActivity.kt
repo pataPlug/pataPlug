@@ -23,7 +23,6 @@ import java.util.Locale
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var details: TextView
-    private lateinit var hotspotState: TextView
     private lateinit var rxValue: TextView
     private lateinit var txValue: TextView
     private lateinit var sessionValue: TextView
@@ -149,6 +148,7 @@ class MainActivity : Activity() {
         session.addView(sessionValue)
         chart = TrafficChart()
         session.addView(chart, LinearLayout.LayoutParams(-1, dp(126)))
+        session.addView(button("Refresh analytics", false) { refreshAnalytics() })
         root.addView(session)
         addGap(root, 20)
 
@@ -185,7 +185,6 @@ class MainActivity : Activity() {
     private fun openTetherSettings() {
         val intents = listOf(Intent("android.settings.TETHER_SETTINGS"), Intent(Settings.ACTION_WIRELESS_SETTINGS), Intent(Settings.ACTION_SETTINGS))
         for (intent in intents) try { startActivity(intent); return } catch (_: Exception) {}
-        hotspotState.text = "Android settings could not be opened."
     }
 
     private fun refreshNetwork() {
