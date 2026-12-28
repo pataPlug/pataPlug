@@ -18,17 +18,25 @@ const MIME = {
 
 async function downloadReleaseAsset(assetName, req, res) {
   try {
-    const upstreamUrl = RELEASE_BASE + encodeURIComponent(assetName);
-    const fileResponse = await fetch(upstreamUrl, {
+    const upstreamHeaders = {
+      "User-Agent": "PataPlug-Download-Service",
+      "Accept": "application/octet-stream"
+    };
+    if (req.headers.range) upstreamHeaders.Range = req.headers.range;
+    if (req.headers["if-range"]) upstreamHeaders["If-Range"] = req.headers["if-range"];
+
+    const fileResponse = await fetch(RELEASE_BASE + encodeURIComponent(assetName), {
       method: req.method === "HEAD" ? "HEAD" : "GET",
-      headers: { "User-Agent": "PataPlug-Download-Service", "Accept": "application/octet-stream" },
-      signal: AbortSignal.timeout(180000)
+      headers: upstreamHeaders,
+      signal: AbortSignal.timeout(600000)
     });
+
     if (!fileResponse.ok || (req.method !== "HEAD" && !fileResponse.body)) {
-      res.writeHead(fileResponse.status === 404 ? 503 : 502, {
-        "content-type": "text/plain; charset=utf-8",
-        "cache-control": "no-store"
-      });
+      const status = fileResponse.status === 404 ? 503 : (fileResponse.status === 416 ? 416 : 502);
+      const headers = { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" };
+      const contentRange = fileResponse.headers.get("content-range");
+      if (contentRange) headers["content-range"] = contentRange;
+      res.writeHead(status, headers);
       res.end(fileResponse.status === 404
         ? "This PataPlug download is being published. Please try again shortly."
         : "The PataPlug download server could not retrieve this file. Please try again.");
@@ -36,29 +44,49 @@ async function downloadReleaseAsset(assetName, req, res) {
     }
 
     const headers = {
-      "content-type": fileResponse.headers.get("content-type") || "application/octet-stream",
+      "content-type": "application/octet-stream",
       "content-disposition": 'attachment; filename="' + assetName + '"',
       "cache-control": "public, max-age=300",
+      "accept-ranges": fileResponse.headers.get("accept-ranges") || "bytes",
       "x-content-type-options": "nosniff"
     };
-    const contentLength = fileResponse.headers.get("content-length");
-    if (contentLength) headers["content-length"] = contentLength;
-    res.writeHead(200, headers);
+    for (const name of ["content-length", "content-range", "etag", "last-modified"]) {
+      const value = fileResponse.headers.get(name);
+      if (value) headers[name] = value;
+    }
+
+    res.writeHead(fileResponse.status, headers);
     if (req.method === "HEAD") { res.end(); return; }
 
     const reader = fileResponse.body.getReader();
-    req.on("close", () => { try { reader.cancel(); } catch {} });
+    res.on("close", () => {
+      if (!res.writableEnded) reader.cancel().catch(() => {});
+    });
+
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      if (!res.write(Buffer.from(value))) await new Promise(resolve => res.once("drain", resolve));
+      if (!res.write(Buffer.from(value))) {
+        await new Promise((resolve, reject) => {
+          res.once("drain", resolve);
+          res.once("error", reject);
+          res.once("close", resolve);
+        });
+        if (res.destroyed) {
+          await reader.cancel().catch(() => {});
+          return;
+        }
+      }
     }
-    res.end();
+    if (!res.destroyed) res.end();
   } catch (error) {
+    console.error("PataPlug download proxy error:", error);
     if (!res.headersSent) {
       res.writeHead(502, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
       res.end("PataPlug download is temporarily unavailable. Please try again.");
-    } else res.destroy(error);
+    } else if (!res.destroyed) {
+      res.destroy(error);
+    }
   }
 }
 
@@ -101,7 +129,8 @@ const server = http.createServer(async (req, res) => {
         });
         return;
       }
-      res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); res.end("Not found"); return;
+      res.writeHead(404, { "content-type": "text/plain; charset=utf-8" }); res.end("Not found");
+      return;
     }
     res.writeHead(200, {
       "content-type": MIME[path.extname(filePath).toLowerCase()] || "application/octet-stream",
