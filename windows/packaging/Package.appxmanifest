@@ -7,7 +7,7 @@
   <Identity
     Name="wachiramichael.PataPlug"
     Publisher="CN=CDA9B2F3-5759-47F7-86D2-C11A0F7E0CA9"
-    Version="1.0.0.0"
+    Version="1.0.1.0"
     ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>PataPlug</DisplayName>
