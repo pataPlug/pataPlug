@@ -32,12 +32,12 @@ class MainActivity : Activity() {
     private var openedAt = SystemClock.elapsedRealtime()
     private val historyRx = mutableListOf<Float>()
     private val historyTx = mutableListOf<Float>()
-    private val green = 0xFF19C37D.toInt()
-    private val blue = 0xFF2878D0.toInt()
-    private val ink = 0xFF101B22.toInt()
-    private val muted = 0xFF667780.toInt()
-    private val canvas = 0xFFF3F7F8.toInt()
-    private val card = 0xFFFFFFFF.toInt()
+    private val green = 0xFFB8F34B.toInt()
+    private val blue = 0xFF55C9A0.toInt()
+    private val ink = 0xFFF4FFF6.toInt()
+    private val muted = 0xFFA7B8AD.toInt()
+    private val canvas = 0xFF07110D.toInt()
+    private val card = 0xFF101D17.toInt()
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun label(value: String, size: Float, color: Int, bold: Boolean = false) =
@@ -52,7 +52,7 @@ class MainActivity : Activity() {
     private fun cardBox() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(18), dp(17), dp(18), dp(17))
-        background = rounded(card, 20, 0xFFE5ECEE.toInt())
+        background = rounded(card, 20, 0xFF294035.toInt())
     }
     private fun addGap(root: LinearLayout, height: Int = 14) {
         root.addView(View(this), LinearLayout.LayoutParams(1, dp(height)))
@@ -60,8 +60,8 @@ class MainActivity : Activity() {
     private fun button(title: String, primary: Boolean = true, click: () -> Unit) =
         Button(this).apply {
             text = title; isAllCaps = false; textSize = 14f
-            setTextColor(if (primary) 0xFFFFFFFF.toInt() else ink)
-            background = rounded(if (primary) ink else 0xFFEAF1F2.toInt(), 13)
+            setTextColor(if (primary) 0xFF14200B.toInt() else ink)
+            background = rounded(if (primary) ink else 0xFF1C3025.toInt(), 13)
             setPadding(dp(12), dp(7), dp(12), dp(7))
             setOnClickListener { click() }
         }
@@ -108,11 +108,11 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(21), dp(20), dp(20))
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF0F9F70.toInt(), 0xFF155B91.toInt())).apply { cornerRadius = dp(24).toFloat() }
+                intArrayOf(0xFF183324.toInt(), 0xFF0C1711.toInt())).apply { cornerRadius = dp(24).toFloat() }
         }
-        hero.addView(label("YOUR NETWORK", 11f, 0xFFD7F8E9.toInt(), true))
+        hero.addView(label("YOUR NETWORK", 11f, 0xFFB8F34B.toInt(), true))
         hero.addView(label("Stay connected.\nStay in control.", 27f, 0xFFFFFFFF.toInt(), true).apply { setPadding(0, dp(9), 0, dp(8)) })
-        hero.addView(label("Monitor this phone's connection and open the system hotspot controls.", 13f, 0xFFE4F5F1.toInt()))
+        hero.addView(label("Monitor this phone's connection and open the system hotspot controls.", 13f, 0xFFA7B8AD.toInt()))
         addGap(hero, 15)
         hero.addView(button("Open hotspot settings", true) { openTetherSettings() })
         root.addView(hero)
@@ -162,7 +162,7 @@ class MainActivity : Activity() {
         addGap(root, 18)
         root.addView(label("Analytics note", 14f, ink, true))
         root.addView(label("Android does not expose hotspot-forwarded traffic totals or a reliable connected-device list to ordinary apps on every phone. These figures measure this phone's own network traffic, not the data used by devices connected to its hotspot.", 12f, muted).apply { setPadding(0, dp(6), 0, 0) })
-        root.addView(label("Only share connections you are authorized to use and where tethering is permitted.", 12f, 0xFF39765D.toInt()).apply { setPadding(0, dp(18), 0, 0) })
+        root.addView(label("Only share connections you are authorized to use and where tethering is permitted.", 12f, 0xFFB8F34B.toInt()).apply { setPadding(0, dp(18), 0, 0) })
         setContentView(scroll)
     }
 
@@ -203,7 +203,7 @@ class MainActivity : Activity() {
                 else -> "Unknown / unavailable"
             }
             status.text = if (validated) "● Internet reachable" else if (internet) "● Connected · not validated" else "● No validated internet"
-            status.setTextColor(if (validated) green else 0xFFB36B21.toInt())
+            status.setTextColor(if (validated) green else 0xFFFFC46B.toInt())
             val addresses = props?.linkAddresses?.joinToString("\n") { it.address.hostAddress ?: "" } ?: "Not available"
             details.text = "Connection: $transport\nLocal IP: $addresses\nInternet capability: " + if (internet) "Available" else "Unavailable"
         } catch (ex: Exception) {
@@ -239,7 +239,7 @@ class MainActivity : Activity() {
         override fun onDraw(c: Canvas) {
             super.onDraw(c)
             val w = width.toFloat(); val h = height.toFloat()
-            p.color = 0xFFE8EFF0.toInt(); p.strokeWidth = dp(1).toFloat()
+            p.color = 0xFF294035.toInt(); p.strokeWidth = dp(1).toFloat()
             for (i in 1..3) c.drawLine(0f, h * i / 4, w, h * i / 4, p)
             val max = (historyRx + historyTx).maxOrNull()?.coerceAtLeast(1f) ?: 1f
             fun draw(values: List<Float>, color: Int) {
