@@ -5,7 +5,7 @@ const path = require("node:path");
 const PORT = Number(process.env.PORT || 3000);
 const HOST = "0.0.0.0";
 const PUBLIC_DIR = path.join(__dirname, "public");
-const RELEASE_API = "https://api.github.com/repos/pataPlug/pataPlug/releases/tags/nightly";
+const RELEASE_BASE = "https://github.com/pataPlug/pataPlug/releases/download/nightly/";
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -18,39 +18,36 @@ const MIME = {
 
 async function downloadReleaseAsset(assetName, req, res) {
   try {
-    const releaseResponse = await fetch(RELEASE_API, {
-      headers: { "Accept": "application/vnd.github+json", "User-Agent": "PataPlug-Download-Service", "X-GitHub-Api-Version": "2022-11-28" },
-      signal: AbortSignal.timeout(15000)
-    });
-    if (!releaseResponse.ok) {
-      res.writeHead(503, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
-      res.end("This PataPlug download is not published yet. Please try again shortly.");
-      return;
-    }
-    const release = await releaseResponse.json();
-    const asset = (release.assets || []).find(item => item.name === assetName);
-    if (!asset) {
-      res.writeHead(503, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
-      res.end("This PataPlug download is being prepared and is not available yet.");
-      return;
-    }
-    const fileResponse = await fetch(asset.browser_download_url, {
+    // The release workflow publishes stable, named assets. Fetch the asset URL
+    // directly instead of depending on the GitHub Releases API at runtime.
+    const upstreamUrl = RELEASE_BASE + encodeURIComponent(assetName);
+    const fileResponse = await fetch(upstreamUrl, {
+      method: req.method === "HEAD" ? "HEAD" : "GET",
       headers: { "User-Agent": "PataPlug-Download-Service", "Accept": "application/octet-stream" },
-      signal: AbortSignal.timeout(120000)
+      signal: AbortSignal.timeout(180000)
     });
-    if (!fileResponse.ok || !fileResponse.body) {
-      res.writeHead(502, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
-      res.end("The download server could not retrieve this file. Please try again.");
+    if (!fileResponse.ok || (req.method !== "HEAD" && !fileResponse.body)) {
+      res.writeHead(fileResponse.status === 404 ? 503 : 502, {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "no-store"
+      });
+      res.end(fileResponse.status === 404
+        ? "This PataPlug download is being published. Please try again shortly."
+        : "The PataPlug download server could not retrieve this file. Please try again.");
       return;
     }
-    res.writeHead(200, {
-      "content-type": asset.content_type || "application/octet-stream",
+
+    const headers = {
+      "content-type": fileResponse.headers.get("content-type") || "application/octet-stream",
       "content-disposition": 'attachment; filename="' + assetName + '"',
-      "content-length": String(asset.size),
       "cache-control": "public, max-age=300",
       "x-content-type-options": "nosniff"
-    });
+    };
+    const contentLength = fileResponse.headers.get("content-length");
+    if (contentLength) headers["content-length"] = contentLength;
+    res.writeHead(200, headers);
     if (req.method === "HEAD") { res.end(); return; }
+
     const reader = fileResponse.body.getReader();
     req.on("close", () => { try { reader.cancel(); } catch {} });
     while (true) {
@@ -89,7 +86,7 @@ const server = http.createServer(async (req, res) => {
   try { pathname = decodeURIComponent(url.pathname); }
   catch { res.writeHead(400); res.end("Bad request"); return; }
 
-  const relative = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+  const relative = pathname === "/" ? "index.html" : pathname.replace(/^\\/+/, "");
   const filePath = path.resolve(PUBLIC_DIR, relative);
   if (!filePath.startsWith(PUBLIC_DIR + path.sep) && filePath !== path.join(PUBLIC_DIR, "index.html")) {
     res.writeHead(403); res.end("Forbidden"); return;
