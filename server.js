@@ -18,8 +18,6 @@ const MIME = {
 
 async function downloadReleaseAsset(assetName, req, res) {
   try {
-    // The release workflow publishes stable, named assets. Fetch the asset URL
-    // directly instead of depending on the GitHub Releases API at runtime.
     const upstreamUrl = RELEASE_BASE + encodeURIComponent(assetName);
     const fileResponse = await fetch(upstreamUrl, {
       method: req.method === "HEAD" ? "HEAD" : "GET",
@@ -86,7 +84,7 @@ const server = http.createServer(async (req, res) => {
   try { pathname = decodeURIComponent(url.pathname); }
   catch { res.writeHead(400); res.end("Bad request"); return; }
 
-  const relative = pathname === "/" ? "index.html" : pathname.replace(/^\\/+/, "");
+  const relative = pathname === "/" ? "index.html" : (pathname.startsWith("/") ? pathname.slice(1) : pathname);
   const filePath = path.resolve(PUBLIC_DIR, relative);
   if (!filePath.startsWith(PUBLIC_DIR + path.sep) && filePath !== path.join(PUBLIC_DIR, "index.html")) {
     res.writeHead(403); res.end("Forbidden"); return;
