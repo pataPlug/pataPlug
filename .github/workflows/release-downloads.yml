@@ -17,16 +17,28 @@ jobs:
         shell: pwsh
         run: ./scripts/make-windows-icon.ps1
       - name: Publish Windows app
-        run: dotnet publish windows/src/PataPlug.WiFi/PataPlug.WiFi.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish/windows
-      - name: Prepare installer download
+        run: dotnet publish windows/src/PataPlug.WiFi/PataPlug.WiFi.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o publish/windows
+      - name: Prepare portable Windows download
         shell: pwsh
         run: Copy-Item publish/windows/PataPlug.WiFi.exe publish/PataPlug-Windows-x64.exe
-      - name: Sign Windows executable (optional)
-        if: ${{ secrets.PATAPLUG_SIGNING_PFX_BASE64 != '' && secrets.PATAPLUG_SIGNING_PFX_PASSWORD != '' }}
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+      - name: Build Windows setup wizard
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $compiler = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $compiler)) { throw 'Inno Setup compiler was not installed.' }
+          & $compiler 'installer\PataPlug.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed to build the PataPlug installer.' }
+          if (-not (Test-Path 'publish\PataPlug-Setup-x64.exe')) { throw 'PataPlug setup executable was not produced.' }
+      - name: Sign Windows downloads (optional)
         shell: pwsh
         env:
           SIGNING_PFX_BASE64: ${{ secrets.PATAPLUG_SIGNING_PFX_BASE64 }}
           SIGNING_PFX_PASSWORD: ${{ secrets.PATAPLUG_SIGNING_PFX_PASSWORD }}
+        if: ${{ env.SIGNING_PFX_BASE64 != '' && env.SIGNING_PFX_PASSWORD != '' }}
         run: |
           $ErrorActionPreference = 'Stop'
           $certPath = Join-Path $env:RUNNER_TEMP 'pataplug-code-signing.pfx'
@@ -37,25 +49,31 @@ jobs:
               Sort-Object FullName -Descending |
               Select-Object -First 1 -ExpandProperty FullName
             if (-not $signtool) { throw 'Windows SDK SignTool was not found on this runner.' }
-            & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $certPath /p $env:SIGNING_PFX_PASSWORD publish/PataPlug-Windows-x64.exe
-            if ($LASTEXITCODE -ne 0) { throw 'SignTool failed to sign PataPlug.' }
-            & $signtool verify /pa /v publish/PataPlug-Windows-x64.exe
-            if ($LASTEXITCODE -ne 0) { throw 'SignTool signature verification failed.' }
+            foreach ($file in @('publish/PataPlug-Windows-x64.exe', 'publish/PataPlug-Setup-x64.exe')) {
+              & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $certPath /p $env:SIGNING_PFX_PASSWORD $file
+              if ($LASTEXITCODE -ne 0) { throw "SignTool failed to sign $file" }
+              & $signtool verify /pa /v $file
+              if ($LASTEXITCODE -ne 0) { throw "Signature verification failed for $file" }
+            }
           }
           finally {
             Remove-Item $certPath -Force -ErrorAction SilentlyContinue
           }
-      - name: Generate Windows SHA-256 checksum
+      - name: Generate Windows SHA-256 checksums
         shell: pwsh
         run: |
-          $hash = (Get-FileHash publish/PataPlug-Windows-x64.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  PataPlug-Windows-x64.exe" | Set-Content publish/SHA256SUMS-Windows.txt -Encoding ascii
-          Write-Host "Windows SHA-256: $hash"
+          $files = @('publish/PataPlug-Windows-x64.exe', 'publish/PataPlug-Setup-x64.exe')
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $(Split-Path $file -Leaf)"
+          }
+          $lines | Set-Content publish/SHA256SUMS-Windows.txt -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: windows-download
           path: |
             publish/PataPlug-Windows-x64.exe
+            publish/PataPlug-Setup-x64.exe
             publish/SHA256SUMS-Windows.txt
           if-no-files-found: error
   android:
