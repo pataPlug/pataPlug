@@ -45,11 +45,11 @@ jobs:
         working-directory: android
         run: gradle assembleDebug --no-daemon
       - name: Prepare APK download
-        run: cp app/build/outputs/apk/debug/app-debug.apk ../publish-PataPlug-Android.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk ../PataPlug-Android.apk
       - uses: actions/upload-artifact@v4
         with:
           name: android-download
-          path: publish-PataPlug-Android.apk
+          path: PataPlug-Android.apk
           if-no-files-found: error
   publish:
     runs-on: ubuntu-latest
