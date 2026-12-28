@@ -21,6 +21,7 @@
     <OutputType>AppContainerExe</OutputType>
     <RootNamespace>PataPlug.Package</RootNamespace>
     <ProjectName>PataPlug.Package</ProjectName>
+    <EntryPointProjectUniqueName>..\src\PataPlug.WiFi\PataPlug.WiFi.csproj</EntryPointProjectUniqueName>
     <ConfigurationType>Application</ConfigurationType>
     <PlatformToolset>v143</PlatformToolset>
     <TargetPlatformVersion>10.0.26100.0</TargetPlatformVersion>
