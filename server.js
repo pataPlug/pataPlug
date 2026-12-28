@@ -13,7 +13,7 @@ const PUBLIC_DIR = path.join(__dirname, "public");
 const CACHE_DIR = process.env.PATAPLUG_DOWNLOAD_CACHE || "/tmp/pataplug-downloads";
 const RELEASE_BASE = "https://github.com/pataPlug/pataPlug/releases/download/nightly/";
 const assets = {
-  windows: "PataPlug-Windows-x64.exe",
+  windows: "PataPlug-Setup-x64.exe",
   android: "PataPlug-Android.apk"
 };
 const downloadsInProgress = new Map();
