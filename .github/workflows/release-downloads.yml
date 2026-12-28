@@ -42,11 +42,20 @@ jobs:
         working-directory: android
         run: gradle assembleDebug --no-daemon
       - name: Prepare APK download
-        run: cp app/build/outputs/apk/debug/app-debug.apk ../PataPlug-Android.apk
+        working-directory: android
+        shell: bash
+        run: |
+          APK_PATH="$(find app/build/outputs/apk -type f -name '*.apk' -print -quit)"
+          if [ -z "$APK_PATH" ]; then
+            echo "No APK was produced. APK output files:"
+            find app/build/outputs -maxdepth 5 -type f -print || true
+            exit 1
+          fi
+          cp "$APK_PATH" PataPlug-Android.apk
       - uses: actions/upload-artifact@v4
         with:
           name: android-download
-          path: PataPlug-Android.apk
+          path: android/PataPlug-Android.apk
           if-no-files-found: error
   publish:
     runs-on: ubuntu-latest
