@@ -140,7 +140,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (url.pathname === "/downloads/windows") return serveDownload(assets.windows, req, res);
+  if (url.pathname === "/download" || url.pathname === "/download/windows" || url.pathname === "/downloads/windows") return serveDownload(assets.windows, req, res);
   if (url.pathname === "/downloads/android") return serveDownload(assets.android, req, res);
 
   let pathname;
