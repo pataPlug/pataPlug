@@ -36,6 +36,7 @@
     <GenerateAppxPackageOnBuild>true</GenerateAppxPackageOnBuild>
   </PropertyGroup>
   <ItemGroup>
+    <AppxManifest Include="Package.appxmanifest" />
     <ProjectReference Include="..\src\PataPlug.WiFi\PataPlug.WiFi.csproj">
       <Project>{2D17D6A7-87E5-4CB7-9E6B-7C3F15B8D09A}</Project>
       <Name>PataPlug.WiFi</Name>
