@@ -28,7 +28,7 @@ button,input{font:inherit}button{cursor:pointer}.shell{display:grid;grid-templat
 <script>
 const $=id=>document.getElementById(id);let pollTimer=null;let currentPayment=null;
 async function api(path,options={}){const r=await fetch(path,{...options,headers:{"content-type":"application/json",...(options.headers||{})}});let data={};try{data=await r.json()}catch{}if(!r.ok)throw new Error(data.detail||data.message||"Request failed ("+r.status+")");return data}
-async function health(){try{await api("/api/health");$("apiStatus").textContent="Payment service online";$("apiStatus").previousElementSibling.classList.add("good")}catch{$("apiStatus").textContent="Payment API not connected";}}
+async function health(){try{await api("/api/billing/health");$("apiStatus").textContent="Payment service online";$("apiStatus").previousElementSibling.classList.add("good")}catch{$("apiStatus").textContent="Payment API not connected";}}
 function openModal(){$("checkoutError").textContent="";$("payModal").classList.add("open");$("phone").focus()}
 function closeModal(){$("payModal").classList.remove("open")}
 $("payOpen").onclick=openModal;$("closeModal").onclick=closeModal;$("cancelPay").onclick=closeModal;
