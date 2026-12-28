@@ -12,9 +12,9 @@ AppPublisher={#AppPublisher}
 DefaultDirName={localappdata}\Programs\PataPlug
 DefaultGroupName=PataPlug
 DisableProgramGroupPage=yes
-OutputDir=publish
+OutputDir=..\publish
 OutputBaseFilename=PataPlug-Setup-x64
-SetupIconFile=windows\src\PataPlug.WiFi\Assets\pataplug.ico
+SetupIconFile=..\windows\src\PataPlug.WiFi\Assets\pataplug.ico
 UninstallDisplayIcon={app}\{#AppExeName}
 Compression=lzma2/max
 SolidCompression=yes
@@ -32,7 +32,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
 
 [Files]
-Source: "publish\windows\PataPlug.WiFi.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\publish\windows\PataPlug.WiFi.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\PataPlug"; Filename: "{app}\{#AppExeName}"
