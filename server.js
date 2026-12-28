@@ -1,11 +1,22 @@
 const http = require("node:http");
 const fs = require("node:fs");
+const fsp = require("node:fs/promises");
 const path = require("node:path");
+const { Readable } = require("node:stream");
+const { pipeline } = require("node:stream/promises");
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = "0.0.0.0";
 const PUBLIC_DIR = path.join(__dirname, "public");
+// Render serves the file from its own domain. The release is fetched once into
+// the instance's temporary cache, then served locally with byte-range support.
+const CACHE_DIR = process.env.PATAPLUG_DOWNLOAD_CACHE || "/tmp/pataplug-downloads";
 const RELEASE_BASE = "https://github.com/pataPlug/pataPlug/releases/download/nightly/";
+const assets = {
+  windows: "PataPlug-Windows-x64.exe",
+  android: "PataPlug-Android.apk"
+};
+const downloadsInProgress = new Map();
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -16,14 +27,98 @@ const MIME = {
   ".ico": "image/x-icon"
 };
 
-function redirectToRelease(assetName, res) {
-  // Let GitHub/CDN deliver large release assets directly. Render only redirects;
-  // it does not proxy or buffer the executable, avoiding free-instance stream limits.
-  res.writeHead(302, {
-    "location": RELEASE_BASE + encodeURIComponent(assetName),
-    "cache-control": "no-store"
-  });
-  res.end();
+async function ensureCached(assetName) {
+  const finalPath = path.join(CACHE_DIR, assetName);
+  try {
+    const stat = await fsp.stat(finalPath);
+    if (stat.isFile() && stat.size > 0) return finalPath;
+  } catch {}
+
+  if (downloadsInProgress.has(assetName)) return downloadsInProgress.get(assetName);
+
+  const task = (async () => {
+    await fsp.mkdir(CACHE_DIR, { recursive: true });
+    const tempPath = finalPath + ".part";
+    await fsp.rm(tempPath, { force: true });
+    const response = await fetch(RELEASE_BASE + encodeURIComponent(assetName), {
+      headers: { "User-Agent": "PataPlug-Render-Download" },
+      signal: AbortSignal.timeout(900000)
+    });
+    if (!response.ok || !response.body) {
+      throw new Error("GitHub release asset unavailable: HTTP " + response.status);
+    }
+    await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(tempPath));
+    const stat = await fsp.stat(tempPath);
+    if (!stat.size) throw new Error("Downloaded release asset is empty");
+    await fsp.rename(tempPath, finalPath);
+    console.log("Cached PataPlug release asset", assetName, stat.size, "bytes");
+    return finalPath;
+  })();
+
+  downloadsInProgress.set(assetName, task);
+  try { return await task; }
+  finally { downloadsInProgress.delete(assetName); }
+}
+
+async function serveDownload(assetName, req, res) {
+  try {
+    const filePath = await ensureCached(assetName);
+    const stat = await fsp.stat(filePath);
+    const size = stat.size;
+    const headers = {
+      "content-type": "application/octet-stream",
+      "content-disposition": 'attachment; filename="' + assetName + '"',
+      "content-length": size,
+      "accept-ranges": "bytes",
+      "cache-control": "public, max-age=300",
+      "x-content-type-options": "nosniff"
+    };
+
+    let start = 0;
+    let end = size - 1;
+    if (req.headers.range) {
+      const match = /^bytes=(\\d*)-(\\d*)$/.exec(req.headers.range);
+      if (!match || (!match[1] && !match[2])) {
+        res.writeHead(416, { "content-range": "bytes */" + size });
+        res.end();
+        return;
+      }
+      if (!match[1]) {
+        const suffix = Number(match[2]);
+        start = Math.max(0, size - suffix);
+      } else {
+        start = Number(match[1]);
+        if (match[2]) end = Math.min(size - 1, Number(match[2]));
+      }
+      if (start >= size || end < start) {
+        res.writeHead(416, { "content-range": "bytes */" + size });
+        res.end();
+        return;
+      }
+      headers["content-length"] = end - start + 1;
+      headers["content-range"] = "bytes " + start + "-" + end + "/" + size;
+      res.writeHead(206, headers);
+    } else {
+      res.writeHead(200, headers);
+    }
+
+    if (req.method === "HEAD") { res.end(); return; }
+    const stream = fs.createReadStream(filePath, { start, end });
+    stream.on("error", error => {
+      console.error("PataPlug local download stream failed:", error);
+      if (!res.headersSent) res.writeHead(500);
+      res.destroy(error);
+    });
+    stream.pipe(res);
+  } catch (error) {
+    console.error("PataPlug download cache error:", error);
+    if (!res.headersSent) {
+      res.writeHead(503, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" });
+      res.end("PataPlug download is temporarily preparing. Please try again shortly.");
+    } else {
+      res.destroy(error);
+    }
+  }
 }
 
 const server = http.createServer((req, res) => {
@@ -41,8 +136,8 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  if (url.pathname === "/downloads/windows") return redirectToRelease("PataPlug-Windows-x64.exe", res);
-  if (url.pathname === "/downloads/android") return redirectToRelease("PataPlug-Android.apk", res);
+  if (url.pathname === "/downloads/windows") return serveDownload(assets.windows, req, res);
+  if (url.pathname === "/downloads/android") return serveDownload(assets.android, req, res);
 
   let pathname;
   try { pathname = decodeURIComponent(url.pathname); }
