@@ -13,6 +13,9 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
+      - name: Generate PataPlug Windows icon
+        shell: pwsh
+        run: ./scripts/make-windows-icon.ps1
       - name: Publish Windows app
         run: dotnet publish windows/src/PataPlug.WiFi/PataPlug.WiFi.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish/windows
       - name: Prepare installer download
