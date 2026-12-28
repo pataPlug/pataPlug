@@ -102,7 +102,19 @@ class MainActivity : Activity() {
         top.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(label("LIVE", 11f, green, true))
         root.addView(top)
-        addGap(root, 23)
+        addGap(root, 16)
+        val updateCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = rounded(0xFF17271C.toInt(), 16, 0xFF41602D.toInt())
+        }
+        updateCard.addView(label("PataPlug updates", 14f, green, true))
+        updateCard.addView(label("Get the latest release from the official PataPlug website.", 12f, muted).apply { setPadding(0, dp(4), 0, dp(10)) })
+        updateCard.addView(button("Get latest version", true) {
+            try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://pataplug.onrender.com/#downloads"))) } catch (_: Exception) { }
+        })
+        root.addView(updateCard)
+        addGap(root, 18)
 
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
