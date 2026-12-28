@@ -77,7 +77,7 @@ async function serveDownload(assetName, req, res) {
     let start = 0;
     let end = size - 1;
     if (req.headers.range) {
-      const match = /^bytes=(\\d*)-(\\d*)$/.exec(req.headers.range);
+      const match = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range);
       if (!match || (!match[1] && !match[2])) {
         res.writeHead(416, { "content-range": "bytes */" + size });
         res.end();
