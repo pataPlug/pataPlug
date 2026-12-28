@@ -7,5 +7,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>PataPlug.WiFi</AssemblyName>
     <RootNamespace>PataPlug.WiFi</RootNamespace>
+    <ApplicationIcon>Assets\pataplug.ico</ApplicationIcon>
   </PropertyGroup>
 </Project>
