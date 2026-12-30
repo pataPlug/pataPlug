@@ -3,6 +3,13 @@ name: Windows installer
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/windows-installer.yml"
+      - "windows/src/**"
+      - "installer/**"
+  push:
     tags:
       - "v*"
 
