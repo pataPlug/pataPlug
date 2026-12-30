@@ -7,10 +7,6 @@ on:
       - main
     tags:
       - "v*"
-    paths:
-      - ".github/workflows/windows-installer.yml"
-      - "windows/src/**"
-      - "installer/**"
 
 permissions:
   contents: write
