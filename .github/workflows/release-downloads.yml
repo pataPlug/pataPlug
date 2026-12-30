@@ -1,8 +1,6 @@
 name: Build and publish PataPlug downloads
 run-name: PataPlug Windows installer and Android download build
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
