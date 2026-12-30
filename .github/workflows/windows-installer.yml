@@ -11,9 +11,6 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: pataplug-windows-installer
-  cancel-in-progress: true
 
 jobs:
   windows-installer:
